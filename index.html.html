@@ -1,0 +1,1910 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>空中畫板｜手機偵測・電腦繪畫</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" />
+  <!-- MediaPipe Hands (CDN) -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
+  <!-- PeerJS WebRTC P2P (CDN) -->
+  <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js" crossorigin="anonymous"></script>
+  <style>
+    :root {
+      --bg-page: #0b1020;
+      --bg-panel: rgba(18, 25, 48, 0.86);
+      --border: rgba(148, 163, 184, 0.22);
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #34d399;
+      --warn: #facc15;
+      --danger: #fb7185;
+      --radius: 16px;
+      --shadow: 0 18px 48px rgba(0, 0, 0, 0.44);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      height: 100%;
+      font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+      background:
+        radial-gradient(circle at 12% 10%, rgba(56, 189, 248, 0.16), transparent 36%),
+        radial-gradient(circle at 88% 8%, rgba(168, 85, 247, 0.16), transparent 34%),
+        radial-gradient(circle at 50% 96%, rgba(52, 211, 153, 0.10), transparent 38%),
+        var(--bg-page);
+      color: var(--text-main);
+      overflow-x: hidden;
+    }
+
+    .app {
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 12px 14px 16px;
+      gap: 10px;
+    }
+
+    /* Header */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-radius: var(--radius);
+      padding: 10px 14px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      display: grid;
+      place-items: center;
+      background: linear-gradient(135deg, #38bdf8, #a855f7, #fb7185);
+      font-size: 20px;
+      box-shadow: 0 6px 18px rgba(56, 189, 248, 0.35);
+      flex-shrink: 0;
+    }
+
+    .brand h1 {
+      font-size: 1.12rem;
+      font-weight: 900;
+      letter-spacing: 0.02em;
+      line-height: 1.2;
+    }
+
+    .brand p {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      margin-top: 1px;
+    }
+
+    .status-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.8);
+      border: 1px solid var(--border);
+      font-size: 0.83rem;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--text-muted);
+      flex-shrink: 0;
+      transition: background 0.2s, box-shadow 0.2s;
+    }
+
+    .dot.active { background: var(--ok); box-shadow: 0 0 10px var(--ok); }
+    .dot.draw { background: #38bdf8; box-shadow: 0 0 12px #38bdf8; }
+    .dot.erase { background: var(--danger); box-shadow: 0 0 12px var(--danger); }
+    .dot.warn { background: var(--warn); box-shadow: 0 0 10px var(--warn); }
+
+    /* Buttons */
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: rgba(30, 41, 59, 0.9);
+      color: var(--text-main);
+      border-radius: 11px;
+      padding: 8px 13px;
+      font-size: 0.86rem;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: transform 0.12s ease, background 0.18s ease, border-color 0.18s ease;
+      white-space: nowrap;
+      user-select: none;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: rgba(51, 65, 85, 0.95);
+      border-color: rgba(148, 163, 184, 0.48);
+      transform: translateY(-1px);
+    }
+
+    .btn:active:not(:disabled) { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.42; cursor: not-allowed; }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #0ea5e9, #6366f1);
+      border-color: rgba(125, 211, 252, 0.45);
+      box-shadow: 0 8px 20px rgba(14, 165, 233, 0.32);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: linear-gradient(135deg, #38bdf8, #818cf8);
+    }
+
+    .btn-ok {
+      background: linear-gradient(135deg, #059669, #0d9488);
+      border-color: rgba(52, 211, 153, 0.45);
+    }
+
+    .btn-danger {
+      background: rgba(190, 18, 60, 0.3);
+      border-color: rgba(251, 113, 133, 0.42);
+      color: #fecdd3;
+    }
+
+    .btn-danger:hover:not(:disabled) { background: rgba(225, 29, 72, 0.48); }
+
+    .btn-toggle.on {
+      background: rgba(14, 165, 233, 0.24);
+      border-color: rgba(56, 189, 248, 0.65);
+      color: #bae6fd;
+    }
+
+    /* Pairing Bar (Desktop receiver mode) */
+    .pair-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.16), rgba(99, 102, 241, 0.16));
+      border: 1px solid rgba(56, 189, 248, 0.42);
+      border-radius: var(--radius);
+      padding: 10px 14px;
+    }
+
+    .pair-bar.visible { display: flex; }
+
+    .pair-info {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .room-code-box {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(7, 11, 22, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      border-radius: 12px;
+      padding: 5px 12px;
+    }
+
+    .room-code-label {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .room-code {
+      font-size: 1.35rem;
+      font-weight: 900;
+      letter-spacing: 0.18em;
+      color: #38bdf8;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .pair-hint {
+      font-size: 0.84rem;
+      color: #cbd5e1;
+      line-height: 1.45;
+    }
+
+    /* Stage */
+    .stage-wrap {
+      position: relative;
+      flex: 1;
+      min-height: 360px;
+      height: clamp(360px, 58vh, 650px);
+      border-radius: 20px;
+      overflow: hidden;
+      background: #070b16;
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      touch-action: none;
+    }
+
+    .stage-layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    #videoEl {
+      object-fit: cover;
+      opacity: 0.48;
+      transition: opacity 0.25s ease;
+      transform: scaleX(-1);
+    }
+
+    #videoEl.unmirrored { transform: scaleX(1); }
+    #videoEl.hidden-cam { opacity: 0; }
+    #videoEl.phone-full { opacity: 0.92; }
+
+    #drawCanvas { z-index: 2; cursor: crosshair; }
+    #fxCanvas { z-index: 3; pointer-events: none; }
+
+    .canvas-grid {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      background-image:
+        linear-gradient(rgba(148, 163, 184, 0.06) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148, 163, 184, 0.06) 1px, transparent 1px);
+      background-size: 32px 32px;
+      opacity: 0.7;
+    }
+
+    .hint-banner {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 5;
+      padding: 7px 15px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.84);
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      font-size: 0.86rem;
+      font-weight: 600;
+      color: #f1f5f9;
+      pointer-events: none;
+      max-width: calc(100% - 24px);
+      text-align: center;
+      transition: opacity 0.22s ease;
+    }
+
+    .hint-banner.hidden { opacity: 0; }
+
+    /* Big Gesture HUD for Phone Sender */
+    .phone-hud {
+      position: absolute;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 6;
+      display: none;
+      align-items: center;
+      gap: 8px;
+      background: rgba(15, 23, 42, 0.86);
+      border: 1px solid rgba(148, 163, 184, 0.32);
+      border-radius: 999px;
+      padding: 8px 18px;
+      font-size: 1rem;
+      font-weight: 800;
+      white-space: nowrap;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+    }
+
+    .phone-hud.visible { display: inline-flex; }
+
+    /* Overlay Modal */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: rgba(7, 11, 22, 0.82);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      transition: opacity 0.25s ease;
+      overflow-y: auto;
+    }
+
+    .overlay.hidden { opacity: 0; pointer-events: none; }
+
+    .overlay-card {
+      width: 100%;
+      max-width: 600px;
+      background: linear-gradient(160deg, rgba(22, 32, 62, 0.97), rgba(14, 20, 40, 0.97));
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 22px;
+      padding: 22px 20px;
+      text-align: center;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.56);
+    }
+
+    .overlay-emoji { font-size: 2.3rem; margin-bottom: 6px; }
+    .overlay-card h2 { font-size: 1.38rem; font-weight: 900; margin-bottom: 6px; }
+    .overlay-card p { font-size: 0.9rem; line-height: 1.55; color: #cbd5e1; margin-bottom: 14px; }
+
+    /* Mode Selector Cards */
+    .mode-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .mode-btn {
+      appearance: none;
+      text-align: left;
+      background: rgba(15, 23, 42, 0.78);
+      border: 1.5px solid rgba(148, 163, 184, 0.28);
+      border-radius: 16px;
+      padding: 14px;
+      color: var(--text-main);
+      font-family: inherit;
+      cursor: pointer;
+      transition: transform 0.14s ease, border-color 0.18s ease, background 0.18s ease;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .mode-btn:hover {
+      transform: translateY(-2px);
+      border-color: var(--accent);
+      background: rgba(14, 165, 233, 0.14);
+    }
+
+    .mode-btn.phone-card:hover {
+      border-color: var(--ok);
+      background: rgba(52, 211, 153, 0.14);
+    }
+
+    .mode-btn .m-icon { font-size: 1.8rem; }
+    .mode-btn strong { font-size: 1rem; font-weight: 800; }
+    .mode-btn span { font-size: 0.79rem; color: var(--text-muted); line-height: 1.45; }
+
+    .solo-row {
+      display: flex;
+      gap: 8px;
+      justify-content: center;
+      flex-wrap: wrap;
+      margin-top: 6px;
+    }
+
+    /* Phone connect form */
+    .code-input-wrap {
+      display: flex;
+      gap: 8px;
+      justify-content: center;
+      align-items: center;
+      margin: 12px 0 16px;
+      flex-wrap: wrap;
+    }
+
+    .code-input {
+      width: 200px;
+      text-align: center;
+      font-size: 1.5rem;
+      font-weight: 900;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      padding: 10px 12px;
+      border-radius: 14px;
+      border: 2px solid rgba(56, 189, 248, 0.55);
+      background: rgba(7, 11, 22, 0.9);
+      color: #f8fafc;
+      outline: none;
+      font-family: inherit;
+    }
+
+    .code-input:focus {
+      border-color: #38bdf8;
+      box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.25);
+    }
+
+    .error-steps {
+      text-align: left;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(251, 113, 133, 0.35);
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin: 10px 0 14px;
+      font-size: 0.83rem;
+      line-height: 1.65;
+      color: #e2e8f0;
+    }
+
+    .error-steps ol { padding-left: 18px; }
+
+    .privacy-note {
+      margin-top: 12px;
+      font-size: 0.76rem;
+      color: #94a3b8;
+    }
+
+    /* Toolbar */
+    .toolbar {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-radius: var(--radius);
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+    }
+
+    .tool-section {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .swatches {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+
+    .swatch {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.24);
+      cursor: pointer;
+      transition: transform 0.14s ease, box-shadow 0.14s ease;
+      flex-shrink: 0;
+    }
+
+    .swatch:hover { transform: scale(1.1); }
+    .swatch.active {
+      border-color: #ffffff;
+      transform: scale(1.14);
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.45);
+    }
+
+    .swatch-rainbow {
+      background: conic-gradient(#fb7185, #facc15, #34d399, #38bdf8, #a855f7, #fb7185);
+    }
+
+    .size-control {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 4px 10px;
+      border-radius: 11px;
+      background: rgba(15, 23, 42, 0.65);
+      border: 1px solid var(--border);
+      font-size: 0.8rem;
+      color: #cbd5e1;
+    }
+
+    .size-control input[type="range"] {
+      width: 78px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .size-badge {
+      min-width: 30px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+
+    /* Footer */
+    .legend {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      padding: 0 4px;
+    }
+
+    .legend-chips {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+
+    .chip {
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(18, 25, 48, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      color: #cbd5e1;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: rgba(15, 23, 42, 0.95);
+      border: 1px solid rgba(125, 211, 252, 0.42);
+      color: #f8fafc;
+      padding: 9px 16px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 500;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+      z-index: 50;
+      white-space: nowrap;
+    }
+
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    @media (max-width: 680px) {
+      .app { padding: 8px 10px 12px; gap: 8px; }
+      .brand p { display: none; }
+      .mode-grid { grid-template-columns: 1fr; }
+      .stage-wrap { height: 56dvh; min-height: 320px; }
+      .toolbar { padding: 8px 10px; gap: 8px; }
+      .btn { padding: 7px 10px; font-size: 0.8rem; }
+      .swatch { width: 25px; height: 25px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">🎨</div>
+        <div>
+          <h1>空中畫板</h1>
+          <p>手機偵測動作・電腦即時繪畫</p>
+        </div>
+      </div>
+
+      <div class="status-group">
+        <div class="status-pill" aria-live="polite">
+          <span class="dot" id="statusDot"></span>
+          <span id="statusText">請選擇模式</span>
+        </div>
+        <button class="btn" id="switchModeBtn" type="button" style="display:none;">🔀 切換模式</button>
+        <button class="btn btn-toggle on" id="muteBtn" type="button" title="音效開關">🔊 音效</button>
+      </div>
+    </header>
+
+    <!-- Pairing Bar (shown in Desktop Receiver Mode) -->
+    <section class="pair-bar" id="pairBar">
+      <div class="pair-info">
+        <div class="room-code-box">
+          <span class="room-code-label">配對碼</span>
+          <span class="room-code" id="roomCodeDisplay">------</span>
+        </div>
+        <div class="pair-hint" id="pairHint">
+          正在建立連線… 等配對碼出現後，請在手機打開同一個網頁，選「手機感測端」輸入這 6 碼！
+        </div>
+      </div>
+      <div class="tool-section">
+        <button class="btn" id="copyCodeBtn" type="button">📋 複製配對碼</button>
+        <button class="btn" id="copyLinkBtn" type="button" style="display:none;">🔗 複製手機網址</button>
+      </div>
+    </section>
+
+    <!-- Main Stage -->
+    <main class="stage-wrap" id="stageWrap">
+      <div class="canvas-grid"></div>
+      <video id="videoEl" class="stage-layer" playsinline webkit-playsinline muted autoplay></video>
+      <canvas id="drawCanvas" class="stage-layer"></canvas>
+      <canvas id="fxCanvas" class="stage-layer"></canvas>
+
+      <div class="hint-banner hidden" id="hintBanner">提示訊息</div>
+      <div class="phone-hud" id="phoneHud">⏳ 等待偵測手勢…</div>
+
+      <!-- Mode / Connection / Error Overlay -->
+      <div class="overlay" id="overlay">
+        <!-- 1. Home Mode Select Card -->
+        <div class="overlay-card" id="modeCard">
+          <div class="overlay-emoji">📱 ➡️ 💻</div>
+          <h2>選擇這台裝置的角色</h2>
+          <p>用手機鏡頭偵測手指動作，透過點對點即時傳到電腦大螢幕上畫圖（只傳座標，不傳影像畫面）！</p>
+
+          <div class="mode-grid">
+            <button class="mode-btn" id="chooseHostBtn" type="button">
+              <div class="m-icon">💻</div>
+              <strong>電腦畫布端（接收）</strong>
+              <span>產生 6 碼配對碼，在電腦大螢幕即時接收手機的手指畫作。</span>
+            </button>
+            <button class="mode-btn phone-card" id="choosePhoneBtn" type="button">
+              <div class="m-icon">📱</div>
+              <strong>手機感測端（發送）</strong>
+              <span>輸入電腦上的 6 碼配對碼，打開手機鏡頭偵測手勢並傳到電腦。</span>
+            </button>
+          </div>
+
+          <div class="solo-row">
+            <button class="btn" id="chooseSoloCamBtn" type="button">📷 單機鏡頭模式</button>
+            <button class="btn" id="chooseMouseBtn" type="button">🖱️ 單機滑鼠／觸控畫</button>
+          </div>
+
+          <div class="privacy-note">🔒 隱私保護：所有攝影機影像只在瀏覽器內即時辨識，不會儲存也不會上傳。</div>
+        </div>
+
+        <!-- 2. Phone Pairing Card -->
+        <div class="overlay-card" id="phoneConnectCard" style="display:none;">
+          <div class="overlay-emoji">📱</div>
+          <h2>連線到電腦畫布</h2>
+          <p>請輸入電腦畫面上顯示的 <strong>6 碼配對碼</strong>，再按下連線並開啟手機鏡頭：</p>
+
+          <div class="code-input-wrap">
+            <input id="roomCodeInput" class="code-input" type="text" maxlength="6" placeholder="例如 A7K3M9" autocomplete="off" autocapitalize="characters" inputmode="text" />
+          </div>
+
+          <div class="solo-row">
+            <button class="btn btn-ok" id="phoneConnectBtn" type="button">🚀 連線並開啟手機鏡頭</button>
+            <button class="btn" id="backFromPhoneBtn" type="button">↩️ 返回</button>
+          </div>
+
+          <div class="privacy-note">💡 手機瀏覽器需要 <strong>HTTPS 網址</strong>（如 GitHub Pages）才能開啟鏡頭喔！</div>
+        </div>
+
+        <!-- 3. Error Card -->
+        <div class="overlay-card" id="errorCard" style="display:none;">
+          <div class="overlay-emoji">⚠️</div>
+          <h2 id="errorTitle">發生錯誤</h2>
+          <p id="errorDesc">無法完成連線或開啟攝影機。</p>
+          <div class="error-steps" id="errorSteps">
+            <ol>
+              <li>確認電腦與手機都已連上網路。</li>
+              <li><strong>手機請用 HTTPS 網址開啟</strong>（例如 GitHub Pages），直接開本機檔案手機會擋住鏡頭。</li>
+              <li><strong>iPhone Safari</strong>：網址列左側「大小／網站設定」→ 攝影機 → 允許。</li>
+              <li><strong>Android Chrome</strong>：網址列左側圖示 → 權限 → 攝影機 → 允許。</li>
+            </ol>
+          </div>
+          <div class="solo-row">
+            <button class="btn btn-primary" id="retryBtn" type="button">🔄 重新嘗試</button>
+            <button class="btn" id="errorBackBtn" type="button">↩️ 返回主畫面</button>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Toolbar -->
+    <section class="toolbar" aria-label="畫筆與鏡頭工具列">
+      <!-- Drawing tools (Host / Solo) -->
+      <div class="tool-section" id="drawToolsGroup">
+        <div class="swatches" id="swatchList" role="group" aria-label="選擇顏色">
+          <button class="swatch active" type="button" data-color="#38bdf8" style="background:#38bdf8" title="天空藍" aria-label="天空藍"></button>
+          <button class="swatch" type="button" data-color="#fb7185" style="background:#fb7185" title="珊瑚紅" aria-label="珊瑚紅"></button>
+          <button class="swatch" type="button" data-color="#facc15" style="background:#facc15" title="琥珀黃" aria-label="琥珀黃"></button>
+          <button class="swatch" type="button" data-color="#34d399" style="background:#34d399" title="薄荷綠" aria-label="薄荷綠"></button>
+          <button class="swatch" type="button" data-color="#c084fc" style="background:#c084fc" title="薰衣草紫" aria-label="薰衣草紫"></button>
+          <button class="swatch" type="button" data-color="#f8fafc" style="background:#f8fafc" title="純白" aria-label="純白"></button>
+          <button class="swatch swatch-rainbow" type="button" data-color="rainbow" title="霓虹彩虹筆" aria-label="霓虹彩虹筆"></button>
+        </div>
+
+        <label class="size-control" title="調整筆刷粗細">
+          <span>粗細</span>
+          <input id="sizeRange" type="range" min="3" max="28" value="8" />
+          <span class="size-badge" id="sizeBadge">8px</span>
+        </label>
+
+        <button class="btn btn-toggle on" id="glowBtn" type="button">✨ 發光</button>
+        <button class="btn btn-toggle" id="eraserBtn" type="button">🧽 橡皮擦</button>
+      </div>
+
+      <!-- Camera & Action tools -->
+      <div class="tool-section">
+        <button class="btn" id="switchCamBtn" type="button" style="display:none;">🔄 前鏡頭</button>
+        <button class="btn btn-toggle on" id="camViewBtn" type="button" style="display:none;">👁️ 鏡頭背景</button>
+        <button class="btn btn-toggle on" id="skeletonBtn" type="button" style="display:none;">🦴 骨架</button>
+        <button class="btn btn-toggle on" id="mirrorBtn" type="button" style="display:none;">🪞 鏡像</button>
+        <button class="btn" id="undoBtn" type="button" disabled>↩️ 復原</button>
+        <button class="btn btn-danger" id="clearBtn" type="button">🗑️ 清空</button>
+        <button class="btn btn-primary" id="saveBtn" type="button">💾 存圖</button>
+      </div>
+    </section>
+
+    <!-- Bottom Legend -->
+    <footer class="legend">
+      <div class="legend-chips">
+        <span class="chip">☝️ 食指畫畫</span>
+        <span class="chip">✌️ 兩指移動遊標</span>
+        <span class="chip">✋ 五指張開橡皮擦</span>
+        <span class="chip">✊ 握拳暫停</span>
+      </div>
+      <span>小技巧：手完整放進畫面、光線亮一點，辨識更穩定！</span>
+    </footer>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      const ROOM_PREFIX = "aircanvas-tw-";
+
+      // DOM elements
+      const stageWrap = document.getElementById("stageWrap");
+      const videoEl = document.getElementById("videoEl");
+      const drawCanvas = document.getElementById("drawCanvas");
+      const fxCanvas = document.getElementById("fxCanvas");
+      const drawCtx = drawCanvas.getContext("2d");
+      const fxCtx = fxCanvas.getContext("2d");
+
+      const statusDot = document.getElementById("statusDot");
+      const statusText = document.getElementById("statusText");
+      const switchModeBtn = document.getElementById("switchModeBtn");
+      const muteBtn = document.getElementById("muteBtn");
+
+      const pairBar = document.getElementById("pairBar");
+      const roomCodeDisplay = document.getElementById("roomCodeDisplay");
+      const pairHint = document.getElementById("pairHint");
+      const copyCodeBtn = document.getElementById("copyCodeBtn");
+      const copyLinkBtn = document.getElementById("copyLinkBtn");
+
+      const hintBanner = document.getElementById("hintBanner");
+      const phoneHud = document.getElementById("phoneHud");
+
+      const overlay = document.getElementById("overlay");
+      const modeCard = document.getElementById("modeCard");
+      const phoneConnectCard = document.getElementById("phoneConnectCard");
+      const errorCard = document.getElementById("errorCard");
+      const errorTitle = document.getElementById("errorTitle");
+      const errorDesc = document.getElementById("errorDesc");
+
+      const chooseHostBtn = document.getElementById("chooseHostBtn");
+      const choosePhoneBtn = document.getElementById("choosePhoneBtn");
+      const chooseSoloCamBtn = document.getElementById("chooseSoloCamBtn");
+      const chooseMouseBtn = document.getElementById("chooseMouseBtn");
+
+      const roomCodeInput = document.getElementById("roomCodeInput");
+      const phoneConnectBtn = document.getElementById("phoneConnectBtn");
+      const backFromPhoneBtn = document.getElementById("backFromPhoneBtn");
+      const retryBtn = document.getElementById("retryBtn");
+      const errorBackBtn = document.getElementById("errorBackBtn");
+
+      const drawToolsGroup = document.getElementById("drawToolsGroup");
+      const swatchList = document.getElementById("swatchList");
+      const sizeRange = document.getElementById("sizeRange");
+      const sizeBadge = document.getElementById("sizeBadge");
+      const glowBtn = document.getElementById("glowBtn");
+      const eraserBtn = document.getElementById("eraserBtn");
+
+      const switchCamBtn = document.getElementById("switchCamBtn");
+      const camViewBtn = document.getElementById("camViewBtn");
+      const skeletonBtn = document.getElementById("skeletonBtn");
+      const mirrorBtn = document.getElementById("mirrorBtn");
+      const undoBtn = document.getElementById("undoBtn");
+      const clearBtn = document.getElementById("clearBtn");
+      const saveBtn = document.getElementById("saveBtn");
+      const toastEl = document.getElementById("toast");
+
+      // App state
+      const state = {
+        mode: "none", // "none" | "host" | "phone" | "solo-cam" | "solo-mouse"
+        isMobile: /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && window.innerWidth < 1024),
+
+        // PeerJS
+        peer: null,
+        conn: null,
+        roomCode: "",
+        peerConnected: false,
+
+        // Camera & MediaPipe
+        cameraRunning: false,
+        facingMode: "user",
+        stream: null,
+        handsInstance: null,
+        rafId: null,
+        sendingFrame: false,
+        showCam: true,
+        showSkeleton: true,
+        mirrored: true,
+
+        // Brush
+        color: "#38bdf8",
+        rainbowHue: 195,
+        brushSize: 8,
+        glow: true,
+        manualEraser: false,
+        muted: false,
+
+        // Hand smoothing & gesture
+        smoothX: null,
+        smoothY: null,
+        prevDrawX: null,
+        prevDrawY: null,
+        lastGesture: "NONE",
+        gestureHoldCount: 0,
+        stableGesture: "NONE",
+        noHandFrames: 0,
+
+        // Remote cursor smoothing on host
+        remotePrevX: null,
+        remotePrevY: null,
+        remoteLastSeen: 0,
+
+        // Pointer (mouse / touch)
+        pointerDown: false,
+        pointerX: null,
+        pointerY: null,
+
+        // Undo
+        history: [],
+        maxHistory: 18,
+        strokeModified: false,
+      };
+
+      // Audio feedback
+      let audioCtx = null;
+      function playTone(freq, duration = 0.08, type = "sine", vol = 0.045) {
+        if (state.muted) return;
+        try {
+          if (!audioCtx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (!AC) return;
+            audioCtx = new AC();
+          }
+          if (audioCtx.state === "suspended") audioCtx.resume();
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+          gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start();
+          osc.stop(audioCtx.currentTime + duration);
+        } catch (err) {
+          // ignore
+        }
+      }
+
+      // Toast
+      let toastTimer = null;
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2400);
+      }
+
+      function setStatus(text, cls = "") {
+        statusText.textContent = text;
+        statusDot.className = "dot" + (cls ? " " + cls : "");
+      }
+
+      function setHint(text, show) {
+        if (show) {
+          hintBanner.textContent = text;
+          hintBanner.classList.remove("hidden");
+        } else {
+          hintBanner.classList.add("hidden");
+        }
+      }
+
+      // Copy text with fallback
+      function copyText(text, successMsg) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => showToast(successMsg)).catch(() => fallbackCopy(text, successMsg));
+        } else {
+          fallbackCopy(text, successMsg);
+        }
+      }
+
+      function fallbackCopy(text, successMsg) {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand("copy");
+          showToast(successMsg);
+        } catch (e) {
+          showToast("請手動複製：" + text);
+        }
+        ta.remove();
+      }
+
+      // Generate easy-to-read 6-char room code
+      function generateRoomCode() {
+        const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        let code = "";
+        for (let i = 0; i < 6; i++) {
+          code += chars[Math.floor(Math.random() * chars.length)];
+        }
+        return code;
+      }
+
+      // Canvas resize preserving strokes
+      let stageW = 0;
+      let stageH = 0;
+      function resizeCanvases() {
+        const rect = stageWrap.getBoundingClientRect();
+        const newW = Math.max(1, Math.floor(rect.width));
+        const newH = Math.max(1, Math.floor(rect.height));
+        if (newW === stageW && newH === stageH) return;
+
+        let backup = null;
+        if (stageW > 0 && stageH > 0) {
+          backup = document.createElement("canvas");
+          backup.width = drawCanvas.width;
+          backup.height = drawCanvas.height;
+          backup.getContext("2d").drawImage(drawCanvas, 0, 0);
+        }
+
+        stageW = newW;
+        stageH = newH;
+        drawCanvas.width = newW;
+        drawCanvas.height = newH;
+        fxCanvas.width = newW;
+        fxCanvas.height = newH;
+
+        if (backup) {
+          drawCtx.drawImage(backup, 0, 0, backup.width, backup.height, 0, 0, newW, newH);
+        }
+      }
+
+      window.addEventListener("resize", resizeCanvases);
+      resizeCanvases();
+
+      // History
+      function pushHistory() {
+        try {
+          const snap = drawCanvas.toDataURL("image/png");
+          if (state.history.length > 0 && state.history[state.history.length - 1] === snap) return;
+          state.history.push(snap);
+          if (state.history.length > state.maxHistory) state.history.shift();
+          undoBtn.disabled = state.history.length <= 1;
+        } catch (err) {
+          // ignore
+        }
+      }
+      pushHistory();
+
+      function undo() {
+        if (state.mode === "phone" && state.conn && state.conn.open) {
+          state.conn.send({ type: "undo" });
+          playTone(340, 0.07, "triangle", 0.045);
+          showToast("已通知電腦復原上一筆");
+          return;
+        }
+        if (state.history.length <= 1) {
+          showToast("沒有更早的步驟可以復原囉");
+          return;
+        }
+        state.history.pop();
+        const prev = state.history[state.history.length - 1];
+        const img = new Image();
+        img.onload = () => {
+          drawCtx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+          drawCtx.drawImage(img, 0, 0, drawCanvas.width, drawCanvas.height);
+        };
+        img.src = prev;
+        undoBtn.disabled = state.history.length <= 1;
+        playTone(340, 0.07, "triangle", 0.045);
+        showToast("已復原上一筆");
+      }
+
+      function clearCanvasLocal(silent = false) {
+        drawCtx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+        pushHistory();
+        if (!silent) {
+          playTone(260, 0.12, "sawtooth", 0.035);
+          showToast("已清空畫布");
+        }
+      }
+
+      function commitStrokeIfNeeded() {
+        if (state.strokeModified) {
+          state.strokeModified = false;
+          pushHistory();
+        }
+      }
+
+      // Stroke rendering
+      function getActiveStrokeColor() {
+        if (state.color === "rainbow") {
+          state.rainbowHue = (state.rainbowHue + 4) % 360;
+          return `hsl(${state.rainbowHue}, 95%, 62%)`;
+        }
+        return state.color;
+      }
+
+      function drawSegment(x1, y1, x2, y2, isEraser) {
+        drawCtx.save();
+        drawCtx.lineCap = "round";
+        drawCtx.lineJoin = "round";
+        if (isEraser) {
+          drawCtx.globalCompositeOperation = "destination-out";
+          drawCtx.lineWidth = Math.max(24, state.brushSize * 3.4);
+          drawCtx.shadowBlur = 0;
+          drawCtx.strokeStyle = "rgba(0,0,0,1)";
+        } else {
+          const col = getActiveStrokeColor();
+          drawCtx.globalCompositeOperation = "source-over";
+          drawCtx.strokeStyle = col;
+          drawCtx.lineWidth = state.brushSize;
+          if (state.glow) {
+            drawCtx.shadowColor = col;
+            drawCtx.shadowBlur = Math.max(10, state.brushSize * 1.8);
+          } else {
+            drawCtx.shadowBlur = 0;
+          }
+        }
+        drawCtx.beginPath();
+        drawCtx.moveTo(x1, y1);
+        drawCtx.lineTo(x2, y2);
+        drawCtx.stroke();
+        drawCtx.restore();
+        state.strokeModified = true;
+      }
+
+      function drawCursor(x, y, mode) {
+        fxCtx.save();
+        if (mode === "ERASE") {
+          const r = Math.max(14, state.brushSize * 1.7);
+          fxCtx.beginPath();
+          fxCtx.arc(x, y, r, 0, Math.PI * 2);
+          fxCtx.fillStyle = "rgba(251, 113, 133, 0.22)";
+          fxCtx.fill();
+          fxCtx.lineWidth = 2.5;
+          fxCtx.strokeStyle = "#fb7185";
+          fxCtx.stroke();
+        } else if (mode === "DRAW") {
+          const r = Math.max(6, state.brushSize * 0.65);
+          const col = state.color === "rainbow" ? `hsl(${state.rainbowHue},95%,62%)` : state.color;
+          fxCtx.beginPath();
+          fxCtx.arc(x, y, r, 0, Math.PI * 2);
+          fxCtx.fillStyle = col;
+          fxCtx.shadowColor = col;
+          fxCtx.shadowBlur = 14;
+          fxCtx.fill();
+          fxCtx.lineWidth = 2;
+          fxCtx.strokeStyle = "#ffffff";
+          fxCtx.stroke();
+        } else {
+          fxCtx.beginPath();
+          fxCtx.arc(x, y, 10, 0, Math.PI * 2);
+          fxCtx.lineWidth = 2;
+          fxCtx.setLineDash([4, 3]);
+          fxCtx.strokeStyle = mode === "MOVE" ? "#facc15" : "#94a3b8";
+          fxCtx.stroke();
+        }
+        fxCtx.restore();
+      }
+
+      // Skeleton
+      const HAND_CONNECTIONS = [
+        [0, 1], [1, 2], [2, 3], [3, 4],
+        [0, 5], [5, 6], [6, 7], [7, 8],
+        [5, 9], [9, 10], [10, 11], [11, 12],
+        [9, 13], [13, 14], [14, 15], [15, 16],
+        [13, 17], [17, 18], [18, 19], [19, 20],
+        [0, 17],
+      ];
+
+      function mapPoint(lm) {
+        return {
+          x: (state.mirrored ? 1 - lm.x : lm.x) * fxCanvas.width,
+          y: lm.y * fxCanvas.height,
+        };
+      }
+
+      function drawSkeleton(landmarks) {
+        if (!state.showSkeleton) return;
+        fxCtx.save();
+        fxCtx.strokeStyle = "rgba(148, 226, 255, 0.6)";
+        fxCtx.lineWidth = 2;
+        for (const [a, b] of HAND_CONNECTIONS) {
+          const p1 = mapPoint(landmarks[a]);
+          const p2 = mapPoint(landmarks[b]);
+          fxCtx.beginPath();
+          fxCtx.moveTo(p1.x, p1.y);
+          fxCtx.lineTo(p2.x, p2.y);
+          fxCtx.stroke();
+        }
+        for (let i = 0; i < landmarks.length; i++) {
+          const p = mapPoint(landmarks[i]);
+          fxCtx.beginPath();
+          fxCtx.arc(p.x, p.y, i === 8 ? 5.5 : 2.8, 0, Math.PI * 2);
+          fxCtx.fillStyle = i === 8 ? "#facc15" : "rgba(248, 250, 252, 0.85)";
+          fxCtx.fill();
+        }
+        fxCtx.restore();
+      }
+
+      function dist(a, b) {
+        return Math.hypot(a.x - b.x, a.y - b.y);
+      }
+
+      function detectGesture(lm) {
+        const wrist = lm[0];
+        const isExtended = (tip, pip) => dist(lm[tip], wrist) > dist(lm[pip], wrist) * 1.12;
+        const indexUp = isExtended(8, 6);
+        const middleUp = isExtended(12, 10);
+        const ringUp = isExtended(16, 14);
+        const pinkyUp = isExtended(20, 18);
+        const thumbUp = dist(lm[4], lm[17]) > dist(lm[3], lm[17]) * 1.12;
+        const countUp = (indexUp ? 1 : 0) + (middleUp ? 1 : 0) + (ringUp ? 1 : 0) + (pinkyUp ? 1 : 0);
+
+        if ((countUp === 4 && thumbUp) || (indexUp && middleUp && ringUp && pinkyUp)) return "ERASE";
+        if (indexUp && !middleUp && !ringUp && !pinkyUp) return "DRAW";
+        if (indexUp && middleUp && !ringUp && !pinkyUp) return "MOVE";
+        if (countUp === 0) return "PAUSE";
+        return "MOVE";
+      }
+
+      function gestureLabel(g) {
+        if (g === "DRAW") return "☝️ 正在畫畫";
+        if (g === "ERASE") return "✋ 橡皮擦模式";
+        if (g === "MOVE") return "✌️ 移動遊標";
+        if (g === "PAUSE") return "✊ 已暫停下筆";
+        return "⏳ 偵測中…";
+      }
+
+      // MediaPipe results handler (used in both Phone Sender & Solo Cam modes)
+      function onHandResults(results) {
+        fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+
+        const hasHand = results.multiHandLandmarks && results.multiHandLandmarks.length > 0;
+        if (!hasHand) {
+          state.noHandFrames++;
+          state.prevDrawX = null;
+          state.prevDrawY = null;
+          state.smoothX = null;
+          state.smoothY = null;
+          commitStrokeIfNeeded();
+
+          if (state.mode === "phone" && state.conn && state.conn.open && state.noHandFrames === 10) {
+            state.conn.send({ type: "nohand" });
+          }
+
+          if (state.noHandFrames > 14 && state.cameraRunning) {
+            setStatus("沒偵測到手", "warn");
+            setHint("沒偵測到手，請把手完整放進畫面", true);
+            if (state.mode === "phone") phoneHud.textContent = "👋 請把手放進畫面";
+          }
+          return;
+        }
+
+        state.noHandFrames = 0;
+        setHint("", false);
+
+        const lm = results.multiHandLandmarks[0];
+        drawSkeleton(lm);
+
+        const rawGesture = detectGesture(lm);
+        if (rawGesture === state.lastGesture) {
+          state.gestureHoldCount++;
+        } else {
+          state.lastGesture = rawGesture;
+          state.gestureHoldCount = 1;
+        }
+        if (state.gestureHoldCount >= 2) {
+          state.stableGesture = rawGesture;
+        }
+        const gesture = state.stableGesture;
+
+        // Target normalized coordinates (0..1)
+        const targetLm = gesture === "ERASE" ? lm[9] : lm[8];
+        const normX = state.mirrored ? 1 - targetLm.x : targetLm.x;
+        const normY = targetLm.y;
+
+        // Local smoothed coords
+        const px = normX * fxCanvas.width;
+        const py = normY * fxCanvas.height;
+        const alpha = gesture === "DRAW" ? 0.42 : 0.55;
+        if (state.smoothX === null || state.smoothY === null) {
+          state.smoothX = px;
+          state.smoothY = py;
+        } else {
+          state.smoothX += (px - state.smoothX) * alpha;
+          state.smoothY += (py - state.smoothY) * alpha;
+        }
+
+        const x = state.smoothX;
+        const y = state.smoothY;
+        const dotMode = gesture === "DRAW" ? "draw" : gesture === "ERASE" ? "erase" : "active";
+        setStatus(gestureLabel(gesture), dotMode);
+
+        if (state.mode === "phone") {
+          phoneHud.textContent = gestureLabel(gesture);
+          drawCursor(x, y, gesture);
+          if (state.conn && state.conn.open) {
+            state.conn.send({
+              type: "pt",
+              x: Number((x / Math.max(1, fxCanvas.width)).toFixed(4)),
+              y: Number((y / Math.max(1, fxCanvas.height)).toFixed(4)),
+              g: gesture,
+            });
+          }
+          return;
+        }
+
+        // Solo camera mode draws locally
+        if (gesture === "DRAW") {
+          if (state.prevDrawX !== null && state.prevDrawY !== null) {
+            if (Math.hypot(x - state.prevDrawX, y - state.prevDrawY) < 160) {
+              drawSegment(state.prevDrawX, state.prevDrawY, x, y, false);
+            }
+          }
+          state.prevDrawX = x;
+          state.prevDrawY = y;
+        } else if (gesture === "ERASE") {
+          if (state.prevDrawX !== null && state.prevDrawY !== null) {
+            if (Math.hypot(x - state.prevDrawX, y - state.prevDrawY) < 200) {
+              drawSegment(state.prevDrawX, state.prevDrawY, x, y, true);
+            }
+          }
+          state.prevDrawX = x;
+          state.prevDrawY = y;
+        } else {
+          state.prevDrawX = null;
+          state.prevDrawY = null;
+          commitStrokeIfNeeded();
+        }
+        drawCursor(x, y, gesture);
+      }
+
+      // Remote data handler (Desktop Host receiving from Phone)
+      function handleRemoteData(data) {
+        if (!data || typeof data !== "object") return;
+
+        if (data.type === "clear") {
+          clearCanvasLocal(false);
+          return;
+        }
+        if (data.type === "undo") {
+          undo();
+          return;
+        }
+        if (data.type === "color" && typeof data.value === "string") {
+          state.color = data.value;
+          swatchList.querySelectorAll(".swatch").forEach((s) => {
+            s.classList.toggle("active", s.dataset.color === data.value);
+          });
+          return;
+        }
+        if (data.type === "nohand") {
+          fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+          state.remotePrevX = null;
+          state.remotePrevY = null;
+          commitStrokeIfNeeded();
+          setStatus("手機沒偵測到手", "warn");
+          return;
+        }
+        if (data.type === "pt") {
+          state.remoteLastSeen = Date.now();
+          const x = Math.max(0, Math.min(1, Number(data.x))) * drawCanvas.width;
+          const y = Math.max(0, Math.min(1, Number(data.y))) * drawCanvas.height;
+          const g = data.g || "MOVE";
+
+          fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+          drawCursor(x, y, g);
+
+          if (g === "DRAW") {
+            setStatus("📱 正在畫畫", "draw");
+            if (state.remotePrevX !== null && state.remotePrevY !== null) {
+              if (Math.hypot(x - state.remotePrevX, y - state.remotePrevY) < 220) {
+                drawSegment(state.remotePrevX, state.remotePrevY, x, y, false);
+              }
+            }
+            state.remotePrevX = x;
+            state.remotePrevY = y;
+          } else if (g === "ERASE") {
+            setStatus("📱 橡皮擦模式", "erase");
+            if (state.remotePrevX !== null && state.remotePrevY !== null) {
+              if (Math.hypot(x - state.remotePrevX, y - state.remotePrevY) < 240) {
+                drawSegment(state.remotePrevX, state.remotePrevY, x, y, true);
+              }
+            }
+            state.remotePrevX = x;
+            state.remotePrevY = y;
+          } else {
+            setStatus(g === "PAUSE" ? "📱 已暫停下筆" : "📱 移動遊標", "active");
+            state.remotePrevX = null;
+            state.remotePrevY = null;
+            commitStrokeIfNeeded();
+          }
+        }
+      }
+
+      // Cleanup helpers
+      function stopCamera() {
+        state.cameraRunning = false;
+        if (state.rafId) {
+          cancelAnimationFrame(state.rafId);
+          state.rafId = null;
+        }
+        if (state.stream) {
+          state.stream.getTracks().forEach((t) => t.stop());
+          state.stream = null;
+        }
+        videoEl.srcObject = null;
+        fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+      }
+
+      function closePeer() {
+        state.peerConnected = false;
+        if (state.conn) {
+          try { state.conn.close(); } catch (e) {}
+          state.conn = null;
+        }
+        if (state.peer) {
+          try { state.peer.destroy(); } catch (e) {}
+          state.peer = null;
+        }
+      }
+
+      function showOverlayCard(which) {
+        modeCard.style.display = which === "mode" ? "block" : "none";
+        phoneConnectCard.style.display = which === "phone" ? "block" : "none";
+        errorCard.style.display = which === "error" ? "block" : "none";
+        overlay.classList.remove("hidden");
+      }
+
+      function showError(title, desc) {
+        errorTitle.textContent = title;
+        errorDesc.textContent = desc;
+        showOverlayCard("error");
+        setStatus("發生錯誤", "warn");
+      }
+
+      function updateCamVisibility() {
+        videoEl.classList.toggle("hidden-cam", !state.showCam);
+        videoEl.classList.toggle("unmirrored", !state.mirrored);
+        videoEl.classList.toggle("phone-full", state.mode === "phone" && state.showCam);
+        camViewBtn.classList.toggle("on", state.showCam);
+        skeletonBtn.classList.toggle("on", state.showSkeleton);
+        mirrorBtn.classList.toggle("on", state.mirrored);
+        switchCamBtn.textContent = state.facingMode === "user" ? "🔄 前鏡頭" : "🔄 後鏡頭";
+      }
+
+      function configureUIForMode(mode) {
+        state.mode = mode;
+        const isCamMode = mode === "phone" || mode === "solo-cam";
+        switchModeBtn.style.display = mode === "none" ? "none" : "inline-flex";
+        pairBar.classList.toggle("visible", mode === "host");
+        phoneHud.classList.toggle("visible", mode === "phone");
+
+        switchCamBtn.style.display = isCamMode ? "inline-flex" : "none";
+        camViewBtn.style.display = mode === "solo-cam" ? "inline-flex" : "none";
+        skeletonBtn.style.display = isCamMode ? "inline-flex" : "none";
+        mirrorBtn.style.display = isCamMode ? "inline-flex" : "none";
+
+        // On phone sender, hide size/glow/eraser/save controls to keep screen super clean
+        sizeRange.closest(".size-control").style.display = mode === "phone" ? "none" : "flex";
+        glowBtn.style.display = mode === "phone" ? "none" : "inline-flex";
+        eraserBtn.style.display = mode === "phone" ? "none" : "inline-flex";
+        saveBtn.style.display = mode === "phone" ? "none" : "inline-flex";
+        drawToolsGroup.style.display = "flex";
+
+        updateCamVisibility();
+      }
+
+      // Reset back to home selector
+      function goHome() {
+        stopCamera();
+        closePeer();
+        setHint("", false);
+        configureUIForMode("none");
+        showOverlayCard("mode");
+        setStatus("請選擇模式", "");
+      }
+
+      // MediaPipe setup
+      function ensureHandsModel() {
+        if (state.handsInstance) return state.handsInstance;
+        if (typeof window.Hands === "undefined") {
+          throw new Error("MEDIAPIPE_NOT_LOADED");
+        }
+        const hands = new window.Hands({
+          locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${file}`,
+        });
+        hands.setOptions({
+          maxNumHands: 1,
+          modelComplexity: state.isMobile || state.mode === "phone" ? 0 : 1,
+          minDetectionConfidence: 0.6,
+          minTrackingConfidence: 0.5,
+        });
+        hands.onResults(onHandResults);
+        state.handsInstance = hands;
+        return hands;
+      }
+
+      async function openCameraStream(facingMode) {
+        const videoConstraints = state.isMobile
+          ? { facingMode: { ideal: facingMode }, width: { ideal: 640 }, height: { ideal: 480 } }
+          : { facingMode: { ideal: facingMode }, width: { ideal: 960 }, height: { ideal: 540 } };
+        try {
+          return await navigator.mediaDevices.getUserMedia({ video: videoConstraints, audio: false });
+        } catch (err) {
+          if (err && (err.name === "OverconstrainedError" || err.name === "ConstraintNotSatisfiedError")) {
+            return await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+          }
+          throw err;
+        }
+      }
+
+      function startLoop() {
+        if (state.rafId) cancelAnimationFrame(state.rafId);
+        const tick = async () => {
+          if (!state.cameraRunning) return;
+          if (videoEl.readyState >= 2 && !state.sendingFrame && state.handsInstance) {
+            state.sendingFrame = true;
+            try {
+              await state.handsInstance.send({ image: videoEl });
+            } catch (err) {
+              // ignore transient frame errors
+            } finally {
+              state.sendingFrame = false;
+            }
+          }
+          state.rafId = requestAnimationFrame(tick);
+        };
+        state.rafId = requestAnimationFrame(tick);
+      }
+
+      async function startLocalCamera() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          const needHttps = window.isSecureContext === false && location.hostname !== "localhost" && location.hostname !== "127.0.0.1";
+          showError(
+            needHttps ? "手機需要 HTTPS 網址才能開鏡頭" : "此環境不支援攝影機",
+            needHttps
+              ? "請把 index.html 上傳到 GitHub Pages（HTTPS 網址），再用手機瀏覽器開啟即可使用鏡頭。"
+              : "請確認使用新版 Chrome、Edge 或 Safari，並確認有連上網路。"
+          );
+          return false;
+        }
+
+        try {
+          setStatus("正在開啟攝影機…", "warn");
+          const stream = await openCameraStream(state.facingMode);
+          state.stream = stream;
+          videoEl.srcObject = stream;
+          await videoEl.play();
+
+          setStatus("載入 AI 手勢模型…", "warn");
+          ensureHandsModel();
+          state.cameraRunning = true;
+          state.noHandFrames = 0;
+          updateCamVisibility();
+          startLoop();
+          return true;
+        } catch (err) {
+          stopCamera();
+          if (err && err.message === "MEDIAPIPE_NOT_LOADED") {
+            showError("手勢模型載入失敗", "無法從 CDN 載入 MediaPipe 模型，請確認網路連線後再重新整理。");
+          } else if (err && (err.name === "NotAllowedError" || err.name === "PermissionDeniedError")) {
+            showError("需要攝影機權限", "請允許使用攝影機，才能用手指在空中偵測動作。");
+          } else if (err && err.name === "NotReadableError") {
+            showError("攝影機被其他程式佔用", "請先關閉其他正在使用鏡頭的程式或 App，再按一次重新嘗試。");
+          } else {
+            showError("無法開啟攝影機", "沒有偵測到可用的攝影機，或裝置拒絕存取。");
+          }
+          return false;
+        }
+      }
+
+      async function switchCamera() {
+        const nextMode = state.facingMode === "user" ? "environment" : "user";
+        state.facingMode = nextMode;
+        state.mirrored = nextMode === "user";
+        updateCamVisibility();
+
+        if (!state.cameraRunning) return;
+        switchCamBtn.disabled = true;
+        try {
+          if (state.stream) state.stream.getTracks().forEach((t) => t.stop());
+          const newStream = await openCameraStream(nextMode);
+          state.stream = newStream;
+          videoEl.srcObject = newStream;
+          await videoEl.play();
+          state.prevDrawX = null;
+          state.prevDrawY = null;
+          state.smoothX = null;
+          state.smoothY = null;
+          playTone(540, 0.08, "sine", 0.045);
+          showToast(nextMode === "user" ? "已切換為前鏡頭（鏡像）" : "已切換為後鏡頭（正向）");
+        } catch (err) {
+          showToast("切換鏡頭失敗，請確認裝置是否有後鏡頭");
+        } finally {
+          switchCamBtn.disabled = false;
+        }
+      }
+
+      // ---- MODE 1: Host (Desktop Canvas Receiver) ----
+      function startHostMode() {
+        stopCamera();
+        closePeer();
+        configureUIForMode("host");
+        overlay.classList.add("hidden");
+        setStatus("等待手機連線…", "warn");
+        roomCodeDisplay.textContent = "建立中";
+
+        if (typeof window.Peer === "undefined") {
+          showError("連線元件載入失敗", "無法載入 PeerJS，請確認電腦已連上網路再重新整理。");
+          return;
+        }
+
+        const code = generateRoomCode();
+        state.roomCode = code;
+        const peerId = ROOM_PREFIX + code;
+
+        try {
+          const peer = new window.Peer(peerId);
+          state.peer = peer;
+
+          peer.on("open", () => {
+            roomCodeDisplay.textContent = code;
+            pairHint.textContent = "在手機打開同一個網頁，點「手機感測端」輸入這 6 碼就能同步在電腦畫圖！";
+            setStatus("等待手機配對 (" + code + ")", "warn");
+            playTone(520, 0.08, "sine", 0.04);
+
+            // Show copyable link if hosted on http/https
+            if (location.protocol.startsWith("http")) {
+              copyLinkBtn.style.display = "inline-flex";
+            }
+          });
+
+          peer.on("connection", (conn) => {
+            if (state.conn) {
+              try { state.conn.close(); } catch (e) {}
+            }
+            state.conn = conn;
+            conn.on("open", () => {
+              state.peerConnected = true;
+              pairHint.textContent = "✅ 手機已連線！對著手機舉起食指，電腦就會即時畫出來。";
+              setStatus("📱 手機已連線", "active");
+              playTone(720, 0.12, "triangle", 0.06);
+              showToast("手機連線成功！可以開始畫畫囉");
+            });
+            conn.on("data", handleRemoteData);
+            conn.on("close", () => {
+              state.peerConnected = false;
+              state.remotePrevX = null;
+              state.remotePrevY = null;
+              fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+              commitStrokeIfNeeded();
+              pairHint.textContent = "手機已斷線，可用原本配對碼重新連線。";
+              setStatus("等待手機連線…", "warn");
+            });
+          });
+
+          peer.on("error", (err) => {
+            if (err && err.type === "unavailable-id") {
+              startHostMode(); // retry with a new random code
+              return;
+            }
+            setStatus("連線異常", "warn");
+            pairHint.textContent = "連線暫時異常，請確認網路後點「切換模式」重試。";
+          });
+        } catch (err) {
+          showError("無法建立配對房間", "請確認網路連線正常，或改用單機模式。");
+        }
+      }
+
+      // ---- MODE 2: Phone (Camera Gesture Sender) ----
+      async function startPhoneSender() {
+        const code = roomCodeInput.value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+        if (code.length < 4) {
+          showToast("請先輸入電腦上的 6 碼配對碼！");
+          roomCodeInput.focus();
+          return;
+        }
+        if (typeof window.Peer === "undefined") {
+          showError("連線元件載入失敗", "無法載入 PeerJS，請確認手機已連上網路再試一次。");
+          return;
+        }
+
+        configureUIForMode("phone");
+        state.roomCode = code;
+        phoneConnectBtn.disabled = true;
+        setStatus("正在連線到電腦…", "warn");
+
+        const camOk = await startLocalCamera();
+        if (!camOk) {
+          phoneConnectBtn.disabled = false;
+          return;
+        }
+
+        overlay.classList.add("hidden");
+        phoneHud.textContent = "🔄 正在連線到電腦 " + code + "…";
+
+        try {
+          closePeer();
+          const peer = new window.Peer();
+          state.peer = peer;
+
+          peer.on("open", () => {
+            const conn = peer.connect(ROOM_PREFIX + code, { reliable: false });
+            state.conn = conn;
+
+            conn.on("open", () => {
+              state.peerConnected = true;
+              setStatus("已連線電腦 " + code, "active");
+              phoneHud.textContent = "✅ 已連線！舉起食指畫畫";
+              playTone(720, 0.12, "triangle", 0.06);
+              showToast("已連上電腦畫布！");
+            });
+
+            conn.on("close", () => {
+              state.peerConnected = false;
+              setStatus("與電腦斷線", "warn");
+              phoneHud.textContent = "⚠️ 與電腦斷線，請返回重連";
+            });
+
+            conn.on("error", () => {
+              setStatus("傳輸錯誤", "warn");
+            });
+          });
+
+          peer.on("error", (err) => {
+            if (err && err.type === "peer-unavailable") {
+              showError("找不到這組配對碼", "請確認電腦端已開啟「電腦畫布端」，而且輸入的 6 碼「" + code + "」完全正確。");
+              stopCamera();
+            } else {
+              showToast("連線失敗，請確認網路與配對碼");
+            }
+          });
+        } catch (err) {
+          showError("無法連線到電腦", "請確認手機與電腦都有連上網路，再試一次。");
+          stopCamera();
+        } finally {
+          phoneConnectBtn.disabled = false;
+        }
+      }
+
+      // ---- MODE 3: Solo Cam & Solo Mouse ----
+      async function startSoloCam() {
+        closePeer();
+        configureUIForMode("solo-cam");
+        const ok = await startLocalCamera();
+        if (ok) {
+          overlay.classList.add("hidden");
+          playTone(580, 0.09, "sine", 0.05);
+          showToast("單機鏡頭已開啟，舉起食指就能畫畫！");
+        }
+      }
+
+      function startSoloMouse() {
+        stopCamera();
+        closePeer();
+        configureUIForMode("solo-mouse");
+        overlay.classList.add("hidden");
+        setStatus("🖱️ 滑鼠／觸控模式", "active");
+        playTone(460, 0.07, "sine", 0.04);
+      }
+
+      // Local pointer drawing (Host & Solo modes)
+      function getPointerPos(e) {
+        const rect = drawCanvas.getBoundingClientRect();
+        return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+      }
+
+      drawCanvas.addEventListener("pointerdown", (e) => {
+        if (!overlay.classList.contains("hidden") || state.mode === "phone") return;
+        drawCanvas.setPointerCapture(e.pointerId);
+        const pos = getPointerPos(e);
+        state.pointerDown = true;
+        state.pointerX = pos.x;
+        state.pointerY = pos.y;
+        drawSegment(pos.x, pos.y, pos.x + 0.1, pos.y + 0.1, state.manualEraser);
+      });
+
+      drawCanvas.addEventListener("pointermove", (e) => {
+        if (!state.pointerDown || state.mode === "phone") return;
+        const pos = getPointerPos(e);
+        drawSegment(state.pointerX, state.pointerY, pos.x, pos.y, state.manualEraser);
+        state.pointerX = pos.x;
+        state.pointerY = pos.y;
+      });
+
+      function endPointer() {
+        if (!state.pointerDown) return;
+        state.pointerDown = false;
+        state.pointerX = null;
+        state.pointerY = null;
+        commitStrokeIfNeeded();
+      }
+      drawCanvas.addEventListener("pointerup", endPointer);
+      drawCanvas.addEventListener("pointercancel", endPointer);
+
+      // UI Events
+      chooseHostBtn.addEventListener("click", startHostMode);
+      choosePhoneBtn.addEventListener("click", () => showOverlayCard("phone"));
+      chooseSoloCamBtn.addEventListener("click", startSoloCam);
+      chooseMouseBtn.addEventListener("click", startSoloMouse);
+
+      phoneConnectBtn.addEventListener("click", startPhoneSender);
+      roomCodeInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") startPhoneSender();
+      });
+
+      backFromPhoneBtn.addEventListener("click", () => showOverlayCard("mode"));
+      errorBackBtn.addEventListener("click", goHome);
+      switchModeBtn.addEventListener("click", goHome);
+      retryBtn.addEventListener("click", () => {
+        if (state.mode === "phone") showOverlayCard("phone");
+        else if (state.mode === "solo-cam") startSoloCam();
+        else if (state.mode === "host") startHostMode();
+        else goHome();
+      });
+
+      copyCodeBtn.addEventListener("click", () => {
+        if (state.roomCode) copyText(state.roomCode, "已複製配對碼：" + state.roomCode);
+      });
+
+      copyLinkBtn.addEventListener("click", () => {
+        if (!state.roomCode) return;
+        const url = `${location.origin}${location.pathname}?room=${state.roomCode}`;
+        copyText(url, "已複製手機配對網址！");
+      });
+
+      muteBtn.addEventListener("click", () => {
+        state.muted = !state.muted;
+        muteBtn.textContent = state.muted ? "🔇 靜音" : "🔊 音效";
+        muteBtn.classList.toggle("on", !state.muted);
+      });
+
+      swatchList.addEventListener("click", (e) => {
+        const btn = e.target.closest(".swatch");
+        if (!btn) return;
+        swatchList.querySelectorAll(".swatch").forEach((s) => s.classList.remove("active"));
+        btn.classList.add("active");
+        state.color = btn.dataset.color;
+        state.manualEraser = false;
+        eraserBtn.classList.remove("on");
+        if (state.mode === "phone" && state.conn && state.conn.open) {
+          state.conn.send({ type: "color", value: state.color });
+        }
+        playTone(520, 0.05, "sine", 0.035);
+      });
+
+      sizeRange.addEventListener("input", () => {
+        state.brushSize = Number(sizeRange.value);
+        sizeBadge.textContent = `${state.brushSize}px`;
+      });
+
+      glowBtn.addEventListener("click", () => {
+        state.glow = !state.glow;
+        glowBtn.classList.toggle("on", state.glow);
+      });
+
+      eraserBtn.addEventListener("click", () => {
+        state.manualEraser = !state.manualEraser;
+        eraserBtn.classList.toggle("on", state.manualEraser);
+      });
+
+      switchCamBtn.addEventListener("click", switchCamera);
+      camViewBtn.addEventListener("click", () => { state.showCam = !state.showCam; updateCamVisibility(); });
+      skeletonBtn.addEventListener("click", () => { state.showSkeleton = !state.showSkeleton; updateCamVisibility(); });
+      mirrorBtn.addEventListener("click", () => { state.mirrored = !state.mirrored; updateCamVisibility(); });
+      undoBtn.addEventListener("click", undo);
+
+      clearBtn.addEventListener("click", () => {
+        if (state.mode === "phone" && state.conn && state.conn.open) {
+          state.conn.send({ type: "clear" });
+          playTone(260, 0.1, "sawtooth", 0.035);
+          showToast("已清空電腦畫布");
+          return;
+        }
+        clearCanvasLocal(false);
+      });
+
+      saveBtn.addEventListener("click", () => {
+        const out = document.createElement("canvas");
+        out.width = drawCanvas.width;
+        out.height = drawCanvas.height;
+        const octx = out.getContext("2d");
+        octx.fillStyle = "#0b1020";
+        octx.fillRect(0, 0, out.width, out.height);
+
+        if (state.mode === "solo-cam" && state.cameraRunning && state.showCam && videoEl.readyState >= 2) {
+          octx.save();
+          octx.globalAlpha = 0.45;
+          if (state.mirrored) { octx.translate(out.width, 0); octx.scale(-1, 1); }
+          const vw = videoEl.videoWidth || out.width;
+          const vh = videoEl.videoHeight || out.height;
+          const scale = Math.max(out.width / vw, out.height / vh);
+          octx.drawImage(videoEl, (out.width - vw * scale) / 2, (out.height - vh * scale) / 2, vw * scale, vh * scale);
+          octx.restore();
+        }
+        octx.drawImage(drawCanvas, 0, 0);
+
+        const link = document.createElement("a");
+        link.download = `air-canvas-${Date.now()}.png`;
+        link.href = out.toDataURL("image/png");
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        playTone(740, 0.12, "triangle", 0.05);
+        showToast("已下載你的空中畫作！");
+      });
+
+      // Keyboard shortcuts
+      window.addEventListener("keydown", (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+          e.preventDefault();
+          undo();
+        }
+      });
+
+      // Auto-fill room code if opened with ?room=XXXXXX
+      try {
+        const params = new URLSearchParams(location.search);
+        const room = params.get("room");
+        if (room) {
+          roomCodeInput.value = room.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
+          showOverlayCard("phone");
+        }
+      } catch (e) {
+        // ignore URL parse issues on restricted environments
+      }
+    })();
+  </script>
+</body>
+</html>
