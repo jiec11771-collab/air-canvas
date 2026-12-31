@@ -1,68 +1,1815 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>手勢星際大冒險</title>
-<style>
-:root{--ink:#192344;--muted:#68738c;--blue:#526bff;--pink:#ff6f91;--gold:#ffc857}
-*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif;color:var(--ink);background:radial-gradient(circle at 12% 5%,#dce7ff,transparent 30%),radial-gradient(circle at 90% 15%,#ffe0ec,transparent 28%),#f5f7ff}
-.wrap{width:min(1040px,94vw);margin:22px auto 40px}.hero{text-align:center;margin-bottom:16px}.tag{display:inline-block;border-radius:99px;background:#e7ebff;color:#455bd8;padding:6px 13px;font-size:12px;font-weight:900}.hero h1{font-size:clamp(29px,5vw,46px);margin:9px 0 3px}.hero p{color:var(--muted);margin:0}
-.layout{display:grid;grid-template-columns:1fr 1fr;gap:16px}.panel{background:#fff;border:1px solid #e5e9f5;border-radius:23px;padding:17px;box-shadow:0 12px 35px #27345d12}.panel h2{font-size:18px;margin:0 0 12px}.camera{position:relative;aspect-ratio:4/3;background:#101a35;border-radius:17px;overflow:hidden;display:grid;place-items:center}.camera video{display:none;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}.camera canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.placeholder{text-align:center;color:#dce5ff;padding:16px}.placeholder div{font-size:55px}.placeholder p{font-size:13px}.pill{position:absolute;top:10px;left:10px;background:#101a35cc;color:white;border-radius:99px;padding:5px 10px;font-size:12px}.buttons{display:flex;gap:9px;flex-wrap:wrap;margin-top:12px}.btn{border:0;border-radius:12px;padding:11px 16px;font:inherit;font-weight:800;cursor:pointer}.primary{background:var(--blue);color:white}.light{background:#edf0ff;color:#4357c7}.btn:disabled{opacity:.45;cursor:not-allowed}.status{font-size:13px;color:var(--muted);min-height:38px;margin:10px 2px 0;line-height:1.55}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}.stat{background:#f5f7ff;border-radius:13px;text-align:center;padding:9px}.stat b{font-size:25px;display:block}.stat span{font-size:11px;color:var(--muted);font-weight:800}.gamebox{position:relative;background:linear-gradient(#111c43,#182d62);border-radius:17px;overflow:hidden;height:clamp(280px,42vw,420px);touch-action:none}.gamebox canvas{width:100%;height:100%;display:block}.overlay{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:white;background:#0d1735a8;padding:20px}.overlay.hidden{display:none}.overlay h3{font-size:26px;margin:0 0 7px}.overlay p{margin:0;color:#dce5ff;line-height:1.6;font-size:14px}.tip{margin-top:11px;padding:11px 13px;background:#f5f7fc;border-radius:13px;color:#59657e;font-size:13px;line-height:1.7}.tip b{color:var(--ink)}.footer{text-align:center;color:#8a93a9;font-size:12px;margin-top:15px}
-@media(max-width:760px){.wrap{margin-top:14px}.layout{grid-template-columns:1fr}.panel{padding:13px}.gamebox{height:340px}}
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>手勢星際大冒險｜Gesture Space Adventure</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" />
+  <!-- MediaPipe Hands (CDN) -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
+  <!-- PeerJS WebRTC P2P (CDN) -->
+  <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js" crossorigin="anonymous"></script>
+  <style>
+    :root {
+      --bg-deep: #050816;
+      --bg-panel: rgba(13, 21, 46, 0.86);
+      --border: rgba(148, 163, 184, 0.24);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --cyan: #38bdf8;
+      --gold: #facc15;
+      --green: #34d399;
+      --red: #fb7185;
+      --purple: #a855f7;
+      --radius: 16px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      height: 100%;
+      font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+      background: var(--bg-deep);
+      color: var(--text);
+      overflow: hidden;
+    }
+
+    .app {
+      position: relative;
+      width: 100%;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      background:
+        radial-gradient(circle at 20% 15%, rgba(56, 189, 248, 0.14), transparent 36%),
+        radial-gradient(circle at 82% 12%, rgba(168, 85, 247, 0.14), transparent 34%),
+        #050816;
+    }
+
+    /* HUD Top Bar */
+    .hud {
+      position: relative;
+      z-index: 15;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 12px;
+      background: rgba(8, 13, 30, 0.8);
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      flex-wrap: wrap;
+    }
+
+    .hud-stats {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.86);
+      border: 1px solid var(--border);
+      font-size: 0.88rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .pill.score { border-color: rgba(250, 204, 21, 0.45); color: #fef08a; }
+    .pill.timer { border-color: rgba(56, 189, 248, 0.45); color: #bae6fd; }
+    .pill.timer.urgent { border-color: rgba(251, 113, 133, 0.7); color: #fecdd3; animation: pulse 0.6s infinite alternate; }
+    .pill.lives { border-color: rgba(251, 113, 133, 0.4); letter-spacing: 1px; }
+    .pill.best { border-color: rgba(168, 85, 247, 0.4); color: #e9d5ff; }
+
+    @keyframes pulse {
+      from { transform: scale(1); }
+      to { transform: scale(1.06); }
+    }
+
+    .hud-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: rgba(30, 41, 59, 0.9);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 6px 12px;
+      font-size: 0.84rem;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      transition: transform 0.12s ease, background 0.18s ease, border-color 0.18s ease;
+      white-space: nowrap;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: rgba(51, 65, 85, 0.95);
+      border-color: rgba(148, 163, 184, 0.48);
+      transform: translateY(-1px);
+    }
+    .btn:active:not(:disabled) { transform: scale(0.96); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #0ea5e9, #6366f1);
+      border-color: rgba(125, 211, 252, 0.5);
+      box-shadow: 0 6px 18px rgba(14, 165, 233, 0.35);
+    }
+    .btn-primary:hover:not(:disabled) {
+      background: linear-gradient(135deg, #38bdf8, #818cf8);
+    }
+    .btn-ok {
+      background: linear-gradient(135deg, #059669, #0d9488);
+      border-color: rgba(52, 211, 153, 0.5);
+    }
+    .btn-gold {
+      background: linear-gradient(135deg, #eab308, #f97316);
+      border-color: rgba(254, 240, 138, 0.5);
+      color: #0b1020;
+    }
+    .btn-toggle.on {
+      background: rgba(14, 165, 233, 0.25);
+      border-color: rgba(56, 189, 248, 0.65);
+      color: #bae6fd;
+    }
+
+    /* Main Playfield */
+    .stage {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      overflow: hidden;
+      touch-action: none;
+    }
+
+    #gameCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Small Camera PiP preview */
+    .cam-pip {
+      position: absolute;
+      right: 12px;
+      bottom: 12px;
+      width: clamp(120px, 24vw, 190px);
+      aspect-ratio: 4 / 3;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 2px solid rgba(56, 189, 248, 0.5);
+      background: rgba(5, 8, 22, 0.9);
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+      z-index: 12;
+      display: none;
+    }
+
+    .cam-pip.visible { display: block; }
+    .cam-pip.phone-large {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      aspect-ratio: auto;
+      border-radius: 0;
+      border: none;
+      z-index: 10;
+    }
+
+    #videoEl {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1);
+    }
+
+    #videoEl.unmirrored { transform: scaleX(1); }
+
+    #handCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    .cam-badge {
+      position: absolute;
+      top: 6px;
+      left: 6px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(5, 8, 22, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: #f8fafc;
+      white-space: nowrap;
+    }
+
+    /* Energy Wave Gauge */
+    .wave-gauge {
+      position: absolute;
+      left: 12px;
+      bottom: 12px;
+      z-index: 12;
+      display: none;
+      align-items: center;
+      gap: 8px;
+      background: rgba(8, 13, 30, 0.84);
+      border: 1px solid rgba(56, 189, 248, 0.38);
+      border-radius: 14px;
+      padding: 7px 12px;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+
+    .wave-gauge.visible { display: flex; }
+
+    .wave-label {
+      font-size: 0.8rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .bar-track {
+      width: 96px;
+      height: 10px;
+      border-radius: 999px;
+      background: rgba(30, 41, 59, 0.9);
+      overflow: hidden;
+      border: 1px solid rgba(148, 163, 184, 0.2);
+    }
+
+    .bar-fill {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #38bdf8, #a855f7, #facc15);
+      transition: width 0.1s linear;
+    }
+
+    .bar-fill.ready {
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.9);
+    }
+
+    /* Host Pairing Strip */
+    .pair-strip {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 14;
+      display: none;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      justify-content: center;
+      background: rgba(13, 21, 46, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.52);
+      border-radius: 999px;
+      padding: 6px 14px;
+      font-size: 0.84rem;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+      max-width: calc(100% - 20px);
+    }
+
+    .pair-strip.visible { display: flex; }
+
+    .pair-code {
+      font-size: 1.08rem;
+      font-weight: 900;
+      letter-spacing: 0.14em;
+      color: var(--cyan);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Center Status Banner (Pause / Gesture feedback) */
+    .center-banner {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 18;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      padding: 20px 28px;
+      border-radius: 22px;
+      background: rgba(8, 13, 30, 0.88);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      text-align: center;
+      box-shadow: 0 24px 56px rgba(0, 0, 0, 0.6);
+    }
+
+    .center-banner.visible { display: flex; }
+    .center-banner h2 { font-size: 1.8rem; font-weight: 900; }
+    .center-banner p { font-size: 0.92rem; color: #cbd5e1; }
+
+    /* Overlay Modal */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 25;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: rgba(5, 8, 22, 0.82);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      overflow-y: auto;
+    }
+
+    .overlay.hidden { display: none; }
+
+    .card {
+      width: 100%;
+      max-width: 580px;
+      background: linear-gradient(160deg, rgba(19, 29, 59, 0.97), rgba(10, 15, 34, 0.97));
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 24px;
+      padding: 24px 20px;
+      text-align: center;
+      box-shadow: 0 26px 64px rgba(0, 0, 0, 0.65);
+    }
+
+    .card-emoji { font-size: 2.5rem; margin-bottom: 6px; }
+    .card h2 { font-size: 1.55rem; font-weight: 900; margin-bottom: 6px; }
+    .card p { font-size: 0.9rem; color: #cbd5e1; line-height: 1.55; margin-bottom: 14px; }
+
+    .rules-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 16px;
+      text-align: left;
+    }
+
+    .rule {
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 12px;
+      padding: 9px 11px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 0.82rem;
+    }
+
+    .rule .r-icon { font-size: 1.35rem; flex-shrink: 0; }
+    .rule strong { display: block; color: #f8fafc; font-size: 0.84rem; }
+    .rule span { color: var(--muted); font-size: 0.75rem; }
+
+    .btn-row {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      flex-wrap: wrap;
+      margin-top: 8px;
+    }
+
+    .btn-row .btn { padding: 11px 18px; font-size: 0.94rem; }
+
+    .code-input {
+      width: 210px;
+      text-align: center;
+      font-size: 1.55rem;
+      font-weight: 900;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      padding: 10px 12px;
+      border-radius: 14px;
+      border: 2px solid rgba(56, 189, 248, 0.6);
+      background: rgba(5, 8, 22, 0.92);
+      color: #f8fafc;
+      outline: none;
+      margin: 6px 0 12px;
+      font-family: inherit;
+    }
+
+    .privacy-note {
+      margin-top: 12px;
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+
+    .result-stats {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      margin: 14px 0 18px;
+    }
+
+    .stat-box {
+      background: rgba(15, 23, 42, 0.82);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 8px;
+    }
+
+    .stat-box .val {
+      font-size: 1.45rem;
+      font-weight: 900;
+      color: #f8fafc;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .stat-box .lbl {
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      top: 64px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      background: rgba(15, 23, 42, 0.95);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: #f8fafc;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 40;
+      white-space: nowrap;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* Phone Sender Controls overlay */
+    .phone-controls {
+      position: absolute;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 16;
+      display: none;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+      width: calc(100% - 24px);
+    }
+    .phone-controls.visible { display: flex; }
+
+    @media (max-width: 640px) {
+      .hud { padding: 6px 8px; gap: 6px; }
+      .pill { padding: 4px 8px; font-size: 0.78rem; }
+      .btn { padding: 5px 9px; font-size: 0.78rem; }
+      .rules-grid { grid-template-columns: 1fr; }
+      .result-stats { grid-template-columns: 1fr; }
+      .cam-pip { width: 112px; bottom: 56px; right: 8px; }
+      .wave-gauge { bottom: 8px; left: 8px; padding: 5px 9px; }
+    }
+  </style>
 </head>
 <body>
-<main class="wrap">
-<header class="hero"><span class="tag">📷 CAMERA MOTION GAME</span><h1>🚀 手勢星際大冒險</h1><p>揮動你的手，操控太空船收集星星、閃避隕石！</p></header>
-<div class="layout">
-<section class="panel">
-<h2>📸 手勢追蹤鏡頭</h2>
-<div class="camera">
-<video id="video" playsinline muted></video><canvas id="camCanvas"></canvas>
-<div class="placeholder" id="placeholder"><div>🖐️</div><b>讓鏡頭看見你的手</b><p>按下開啟鏡頭，並允許攝影機權限</p></div>
-<span class="pill" id="camPill">尚未啟動</span>
-</div>
-<div class="buttons"><button class="btn primary" id="startCam">開啟鏡頭</button><button class="btn light" id="startGame" disabled>開始遊戲</button><button class="btn light" id="stopCam" disabled>關閉鏡頭</button></div>
-<div class="status" id="status">把手掌放在鏡頭前，左右移動手掌即可控制太空船。</div>
-<div class="tip"><b>操作方式</b><br>☝️ 手掌左右移動：控制太空船左右移動。<br>✊ 握拳：暫停／繼續遊戲。<br>🖐️ 張開手掌：發射能量波（清除附近隕石）。</div>
-</section>
-<section class="panel">
-<h2>🌌 星際任務</h2>
-<div class="stats"><div class="stat"><b id="score">0</b><span>星星分數</span></div><div class="stat"><b id="lives">❤️❤️❤️</b><span>剩餘生命</span></div><div class="stat"><b id="time">60</b><span>剩餘秒數</span></div></div>
-<div class="gamebox"><canvas id="game"></canvas><div class="overlay" id="overlay"><div><h3>準備出發了嗎？</h3><p>用手掌左右移動太空船<br>收集 ⭐ 星星，躲開 ☄️ 隕石！<br>限時 60 秒，挑戰最高分。</p></div></div></div>
-<div class="buttons"><button class="btn primary" id="again" disabled>重新開始</button><button class="btn light" id="pause" disabled>暫停</button></div>
-<div class="status" id="gameMsg">先開啟鏡頭，再按開始遊戲。</div>
-</section>
-</div>
-<div class="footer">手部影像只在瀏覽器中即時處理，不會儲存或上傳。鏡頭需在 HTTPS 網址或 localhost 下使用。</div>
-</main>
-<script type="module">
-import {FilesetResolver,GestureRecognizer} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
-const $=id=>document.getElementById(id),video=$("video"),camCanvas=$("camCanvas"),cc=camCanvas.getContext("2d");
-const gameCanvas=$("game"),g=gameCanvas.getContext("2d");
-let model=null,stream=null,tracking=false,raf=0,handX=.5,handSeen=false,gesture="",lastOpen=0,paused=false,playing=false,score=0,lives=3,seconds=60,lastTick=0,spawn=0,objects=[],shipX=.5,frame=0,energy=0;
-function status(t){$("status").textContent=t}
-async function loadModel(){if(model)return;status("正在載入手勢辨識模型，第一次使用請稍候…");const vision=await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");model=await GestureRecognizer.createFromOptions(vision,{baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task",delegate:"GPU"},runningMode:"VIDEO",numHands:1});}
-async function openCamera(){ $("startCam").disabled=true;try{if(!navigator.mediaDevices?.getUserMedia)throw Error("請使用 Chrome／Edge，並以 HTTPS 網址開啟。");await loadModel();stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user",width:{ideal:640},height:{ideal:480}},audio:false});video.srcObject=stream;await video.play();video.style.display="block";$("placeholder").style.display="none";$("camPill").textContent="鏡頭已啟動";$("startGame").disabled=false;$("stopCam").disabled=false;$("again").disabled=false;tracking=true;status("鏡頭已開啟！請把手放在畫面中央，再左右移動。");track();}catch(e){status("鏡頭啟動失敗："+e.message);$("startCam").disabled=false;}}
-function track(){if(!tracking)return;if(video.readyState>=2){try{const out=model.recognizeForVideo(video,performance.now()),lm=out.landmarks?.[0],cat=out.gestures?.[0]?.[0]?.categoryName;camCanvas.width=video.videoWidth||640;camCanvas.height=video.videoHeight||480;cc.clearRect(0,0,camCanvas.width,camCanvas.height);if(lm){handSeen=true;handX=1-lm[9].x;gesture=cat||"";cc.fillStyle="#65ffba";for(const p of lm){cc.beginPath();cc.arc((1-p.x)*camCanvas.width,p.y*camCanvas.height,4,0,Math.PI*2);cc.fill()}cc.strokeStyle="#65ffba";cc.lineWidth=3;for(const [a,b] of [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]]){cc.beginPath();cc.moveTo((1-lm[a].x)*camCanvas.width,lm[a].y*camCanvas.height);cc.lineTo((1-lm[b].x)*camCanvas.width,lm[b].y*camCanvas.height);cc.stroke()}if(cat==="Closed_Fist"&&playing&&!paused){togglePause();}if(cat==="Open_Palm"&&playing&&!paused&&performance.now()-lastOpen>1300){energy=1;lastOpen=performance.now();}}else{handSeen=false;gesture="";cc.clearRect(0,0,camCanvas.width,camCanvas.height)}}catch(e){}}raf=requestAnimationFrame(track)}
-function resize(){const r=gameCanvas.getBoundingClientRect(),d=devicePixelRatio||1;gameCanvas.width=Math.round(r.width*d);gameCanvas.height=Math.round(r.height*d);g.setTransform(d,0,0,d,0,0)}window.addEventListener("resize",resize);resize();
-function reset(){score=0;lives=3;seconds=60;objects=[];shipX=.5;paused=false;playing=true;lastTick=performance.now();spawn=0;energy=0;$("score").textContent=score;$("lives").textContent="❤️❤️❤️";$("time").textContent=seconds;$("overlay").classList.add("hidden");$("pause").disabled=false;$("pause").textContent="暫停";$("gameMsg").textContent="出發！移動手掌收集星星，避開隕石！";requestAnimationFrame(gameLoop)}
-function togglePause(){if(!playing)return;paused=!paused;$("pause").textContent=paused?"繼續":"暫停";$("gameMsg").textContent=paused?"遊戲暫停中。握拳或按繼續恢復。":"繼續加油！"}
-function finish(msg){playing=false;paused=false;$("overlay").classList.remove("hidden");$("overlay").innerHTML=`<div><h3>${msg}</h3><p>你的星星分數：<b>${score}</b><br>按「重新開始」再挑戰一次！</p></div>`;$("pause").disabled=true;$("gameMsg").textContent="任務結束！"}
-function gameLoop(now){if(!playing)return;const w=gameCanvas.clientWidth,h=gameCanvas.clientHeight;g.clearRect(0,0,w,h);g.fillStyle="#111d45";g.fillRect(0,0,w,h);for(let i=0;i<45;i++){let x=(i*97+Math.sin(now/900+i)*18)%w,y=(i*61+now/45*(i%3+1))%h;g.fillStyle="#ffffff88";g.fillRect(x,y,2,2)}
-if(!paused){const dt=Math.min((now-lastTick)/1000,.06);lastTick=now;seconds-=dt;if(seconds<=0){seconds=0;$("time").textContent="0";finish("⏰ 時間到！");return}spawn+=dt;if(spawn>.75){spawn=0;objects.push({x:Math.random()*.88+.06,y:-20,r:Math.random()<.65?13:17,type:Math.random()<.65?"star":"rock",speed:100+Math.random()*90})}shipX+=(handSeen?handX:.5-shipX)*Math.min(1,dt*9);if(energy>0){energy-=dt;objects=objects.filter(o=>o.type!=="rock"||Math.abs(o.x-shipX)>.2||o.y>h*.65)}
-for(const o of objects){o.y+=o.speed*dt;if(Math.abs(o.x-shipX)<.075&&Math.abs(o.y-(h-38))<30&&!o.hit){o.hit=true;if(o.type==="star"){score+=10;$("score").textContent=score}else{lives--;$("lives").textContent="❤️".repeat(lives)+"🖤".repeat(3-lives);if(lives<=0){finish("💥 太空船受損！");return}}}}
-objects=objects.filter(o=>o.y<h+30&&!o.hit)}
-// draw falling items
-for(const o of objects){g.font=`${o.r*2}px system-ui`;g.textAlign="center";g.textBaseline="middle";g.fillText(o.type==="star"?"⭐":"☄️",o.x*w,o.y)}
-// spaceship
-const sx=shipX*w,sy=h-36;g.save();g.translate(sx,sy);g.font="38px system-ui";g.textAlign="center";g.textBaseline="middle";g.fillText("🚀",0,0);g.restore();if(energy>0){g.strokeStyle="#73f6ff";g.lineWidth=5;g.beginPath();g.arc(sx,sy,48+(1-energy)*60,0,Math.PI*2);g.stroke()}
-if(paused){g.fillStyle="#0b153dcc";g.fillRect(0,0,w,h);g.fillStyle="white";g.font="bold 28px system-ui";g.textAlign="center";g.fillText("⏸ 已暫停",w/2,h/2)}
-$("time").textContent=Math.ceil(seconds);if(playing)requestAnimationFrame(gameLoop)}
-$("startCam").onclick=openCamera;$("startGame").onclick=()=>{if(!handSeen){$("gameMsg").textContent="還沒看到手！請先把手放進鏡頭畫面。";return}reset()};$("again").onclick=()=>{if(!tracking){$("gameMsg").textContent="請先開啟鏡頭。";return}reset()};$("pause").onclick=togglePause;
-$("stopCam").onclick=()=>{tracking=false;cancelAnimationFrame(raf);if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;video.style.display="none";$("placeholder").style.display="block";$("camPill").textContent="尚未啟動";$("startCam").disabled=false;$("startGame").disabled=true;$("stopCam").disabled=true;camCanvas.width=1;camCanvas.height=1;handSeen=false;if(playing)togglePause();status("鏡頭已關閉。");};
-window.addEventListener("beforeunload",()=>stream?.getTracks().forEach(t=>t.stop()));
-</script>
-</body></html>
+  <div class="app">
+    <!-- Top HUD -->
+    <header class="hud">
+      <div class="hud-stats">
+        <span class="pill score">⭐ <span id="scoreVal">0</span></span>
+        <span class="pill timer" id="timerPill">⏱️ <span id="timeVal">60</span>s</span>
+        <span class="pill lives" id="livesVal">❤️❤️❤️</span>
+        <span class="pill best">🏆 <span id="bestVal">0</span></span>
+      </div>
+
+      <div class="hud-actions">
+        <button class="btn" id="pauseBtn" type="button" style="display:none;">⏸️ 暫停</button>
+        <button class="btn" id="switchCamBtn" type="button" style="display:none;">🔄 前鏡頭</button>
+        <button class="btn" id="homeBtn" type="button" style="display:none;">🏠 模式</button>
+        <button class="btn btn-toggle on" id="muteBtn" type="button">🔊 音效</button>
+      </div>
+    </header>
+
+    <!-- Main Stage -->
+    <main class="stage" id="stage">
+      <canvas id="gameCanvas"></canvas>
+
+      <!-- Host pairing pill -->
+      <div class="pair-strip" id="pairStrip">
+        <span>📱 手機配對碼：<span class="pair-code" id="roomCodeDisplay">------</span></span>
+        <span id="pairStatus">等待手機連線…</span>
+        <button class="btn" id="copyCodeBtn" type="button">📋 複製</button>
+        <button class="btn btn-ok" id="hostStartBtn" type="button">🚀 開始 60 秒挑戰</button>
+      </div>
+
+      <!-- Energy Wave Bar -->
+      <div class="wave-gauge" id="waveGauge">
+        <span class="wave-label" id="waveText">🖐️ 能量波就緒</span>
+        <div class="bar-track"><div class="bar-fill ready" id="waveFill"></div></div>
+      </div>
+
+      <!-- Camera PiP (or Fullscreen on Phone Sender) -->
+      <div class="cam-pip" id="camPip">
+        <video id="videoEl" playsinline webkit-playsinline muted autoplay></video>
+        <canvas id="handCanvas"></canvas>
+        <div class="cam-badge" id="camBadge">等待偵測…</div>
+      </div>
+
+      <!-- Phone Sender Quick Buttons -->
+      <div class="phone-controls" id="phoneControls">
+        <button class="btn btn-gold" id="phoneWaveBtn" type="button">🖐️ 發射能量波</button>
+        <button class="btn" id="phonePauseBtn" type="button">✊ 暫停／繼續</button>
+        <button class="btn btn-primary" id="phoneFlipBtn" type="button">🔄 前／後鏡頭</button>
+      </div>
+
+      <!-- Pause Banner -->
+      <div class="center-banner" id="pauseBanner">
+        <h2>⏸️ 已暫停</h2>
+        <p>張開手掌或再握拳 1 次，即可繼續冒險！</p>
+        <button class="btn btn-primary" id="resumeBtn" type="button">▶️ 繼續遊戲</button>
+      </div>
+
+      <!-- Overlay Modals -->
+      <div class="overlay" id="overlay">
+        <!-- 1. Start / Mode Select -->
+        <div class="card" id="startCard">
+          <div class="card-emoji">🚀✨</div>
+          <h2>手勢星際大冒險</h2>
+          <p>移動手掌操控太空船，在 60 秒內接住越多星星越好，小心閃避隕石！</p>
+
+          <div class="rules-grid">
+            <div class="rule">
+              <div class="r-icon">☝️</div>
+              <div><strong>左右移動手掌</strong><span>控制太空船左右飛行</span></div>
+            </div>
+            <div class="rule">
+              <div class="r-icon">⭐</div>
+              <div><strong>接住星星</strong><span>每顆 +10 分，閃避隕石</span></div>
+            </div>
+            <div class="rule">
+              <div class="r-icon">🖐️</div>
+              <div><strong>五指張開</strong><span>發射能量波清除附近隕石</span></div>
+            </div>
+            <div class="rule">
+              <div class="r-icon">✊</div>
+              <div><strong>握拳暫停／繼續</strong><span>休息一下再繼續挑戰</span></div>
+            </div>
+          </div>
+
+          <div class="btn-row">
+            <button class="btn btn-primary" id="soloCamBtn" type="button">📷 單機開鏡頭開始玩</button>
+            <button class="btn" id="soloTouchBtn" type="button">🖱️ 滑鼠／觸控試玩</button>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-ok" id="hostModeBtn" type="button">💻 電腦顯示（接手機）</button>
+            <button class="btn btn-gold" id="phoneModeBtn" type="button">📱 手機當遙控器</button>
+          </div>
+
+          <div class="privacy-note">🔒 隱私保護：鏡頭影像只在瀏覽器內即時辨識，不儲存也不上傳。</div>
+        </div>
+
+        <!-- 2. Phone Pairing Card -->
+        <div class="card" id="phoneCard" style="display:none;">
+          <div class="card-emoji">📱➡️🚀</div>
+          <h2>連線到電腦螢幕</h2>
+          <p>輸入電腦畫面上顯示的 <strong>6 碼配對碼</strong>，再用手機鏡頭偵測你的手勢操控電腦太空船！</p>
+          <input id="codeInput" class="code-input" type="text" maxlength="6" placeholder="A7K3M9" autocomplete="off" autocapitalize="characters" />
+          <div class="btn-row">
+            <button class="btn btn-ok" id="phoneConnectBtn" type="button">🚀 連線並開啟鏡頭</button>
+            <button class="btn" id="phoneBackBtn" type="button">↩️ 返回</button>
+          </div>
+          <div class="privacy-note">💡 記得用 <strong>HTTPS 網址</strong>（如 GitHub Pages）在手機 Safari／Chrome 開啟。</div>
+        </div>
+
+        <!-- 3. Game Over Card -->
+        <div class="card" id="gameOverCard" style="display:none;">
+          <div class="card-emoji" id="endEmoji">🏆</div>
+          <h2 id="endTitle">時間到！任務完成</h2>
+          <p id="endSubtitle">太厲害了，星際飛行員！</p>
+
+          <div class="result-stats">
+            <div class="stat-box">
+              <div class="val" id="endScore">0</div>
+              <div class="lbl">本次得分</div>
+            </div>
+            <div class="stat-box">
+              <div class="val" id="endStars">0</div>
+              <div class="lbl">接住星星</div>
+            </div>
+            <div class="stat-box">
+              <div class="val" id="endBest">0</div>
+              <div class="lbl">歷史最高分</div>
+            </div>
+          </div>
+
+          <div class="btn-row">
+            <button class="btn btn-primary" id="playAgainBtn" type="button">🔁 再玩一局</button>
+            <button class="btn" id="endHomeBtn" type="button">🏠 回主畫面</button>
+          </div>
+        </div>
+
+        <!-- 4. Error Card -->
+        <div class="card" id="errorCard" style="display:none;">
+          <div class="card-emoji">⚠️</div>
+          <h2 id="errorTitle">無法開啟鏡頭</h2>
+          <p id="errorDesc">請確認使用 HTTPS 網址（如 GitHub Pages），並允許瀏覽器使用攝影機。</p>
+          <div class="btn-row">
+            <button class="btn btn-primary" id="errorRetryBtn" type="button">🔄 重試</button>
+            <button class="btn" id="errorTouchBtn" type="button">🖱️ 改用滑鼠／觸控玩</button>
+            <button class="btn" id="errorBackBtn" type="button">↩️ 返回</button>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      const ROOM_PREFIX = "airspace-tw-";
+      const GAME_DURATION = 60;
+      const MAX_LIVES = 3;
+      const WAVE_COOLDOWN = 4.5; // seconds
+
+      // DOM
+      const stage = document.getElementById("stage");
+      const gameCanvas = document.getElementById("gameCanvas");
+      const gctx = gameCanvas.getContext("2d");
+
+      const scoreVal = document.getElementById("scoreVal");
+      const timeVal = document.getElementById("timeVal");
+      const timerPill = document.getElementById("timerPill");
+      const livesVal = document.getElementById("livesVal");
+      const bestVal = document.getElementById("bestVal");
+
+      const pauseBtn = document.getElementById("pauseBtn");
+      const switchCamBtn = document.getElementById("switchCamBtn");
+      const homeBtn = document.getElementById("homeBtn");
+      const muteBtn = document.getElementById("muteBtn");
+
+      const pairStrip = document.getElementById("pairStrip");
+      const roomCodeDisplay = document.getElementById("roomCodeDisplay");
+      const pairStatus = document.getElementById("pairStatus");
+      const copyCodeBtn = document.getElementById("copyCodeBtn");
+      const hostStartBtn = document.getElementById("hostStartBtn");
+
+      const waveGauge = document.getElementById("waveGauge");
+      const waveText = document.getElementById("waveText");
+      const waveFill = document.getElementById("waveFill");
+
+      const camPip = document.getElementById("camPip");
+      const videoEl = document.getElementById("videoEl");
+      const handCanvas = document.getElementById("handCanvas");
+      const hctx = handCanvas.getContext("2d");
+      const camBadge = document.getElementById("camBadge");
+
+      const phoneControls = document.getElementById("phoneControls");
+      const phoneWaveBtn = document.getElementById("phoneWaveBtn");
+      const phonePauseBtn = document.getElementById("phonePauseBtn");
+      const phoneFlipBtn = document.getElementById("phoneFlipBtn");
+
+      const pauseBanner = document.getElementById("pauseBanner");
+      const resumeBtn = document.getElementById("resumeBtn");
+
+      const overlay = document.getElementById("overlay");
+      const startCard = document.getElementById("startCard");
+      const phoneCard = document.getElementById("phoneCard");
+      const gameOverCard = document.getElementById("gameOverCard");
+      const errorCard = document.getElementById("errorCard");
+
+      const soloCamBtn = document.getElementById("soloCamBtn");
+      const soloTouchBtn = document.getElementById("soloTouchBtn");
+      const hostModeBtn = document.getElementById("hostModeBtn");
+      const phoneModeBtn = document.getElementById("phoneModeBtn");
+
+      const codeInput = document.getElementById("codeInput");
+      const phoneConnectBtn = document.getElementById("phoneConnectBtn");
+      const phoneBackBtn = document.getElementById("phoneBackBtn");
+
+      const endEmoji = document.getElementById("endEmoji");
+      const endTitle = document.getElementById("endTitle");
+      const endSubtitle = document.getElementById("endSubtitle");
+      const endScore = document.getElementById("endScore");
+      const endStars = document.getElementById("endStars");
+      const endBest = document.getElementById("endBest");
+      const playAgainBtn = document.getElementById("playAgainBtn");
+      const endHomeBtn = document.getElementById("endHomeBtn");
+
+      const errorTitle = document.getElementById("errorTitle");
+      const errorDesc = document.getElementById("errorDesc");
+      const errorRetryBtn = document.getElementById("errorRetryBtn");
+      const errorTouchBtn = document.getElementById("errorTouchBtn");
+      const errorBackBtn = document.getElementById("errorBackBtn");
+
+      const toastEl = document.getElementById("toast");
+
+      // Persistent High Score
+      let bestScore = 0;
+      try {
+        bestScore = Number(localStorage.getItem("gesture_space_best") || 0) || 0;
+      } catch (e) {}
+      bestVal.textContent = String(bestScore);
+
+      // App & Game state
+      const state = {
+        mode: "none", // "none" | "solo-cam" | "solo-touch" | "host" | "phone"
+        isMobile: /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && window.innerWidth < 1024),
+        muted: false,
+
+        // Game loop
+        playing: false,
+        paused: false,
+        gameOver: false,
+        score: 0,
+        starsCaught: 0,
+        lives: MAX_LIVES,
+        timeLeft: GAME_DURATION,
+        invulnTimer: 0,
+        shakeTime: 0,
+        waveCooldown: 0,
+
+        // Spawn timers
+        starTimer: 0,
+        meteorTimer: 0,
+        elapsed: 0,
+
+        // Player ship (normalized targetX 0..1)
+        shipX: 0.5,
+        shipTargetX: 0.5,
+        shipY: 0,
+        shipTilt: 0,
+
+        // Entities
+        bgStars: [],
+        stars: [],
+        meteors: [],
+        particles: [],
+        waves: [],
+        floatTexts: [],
+
+        // Camera & MediaPipe
+        cameraRunning: false,
+        facingMode: "user",
+        mirrored: true,
+        stream: null,
+        handsInstance: null,
+        camRafId: null,
+        sendingFrame: false,
+
+        // Gesture debouncing
+        smoothHandX: 0.5,
+        rawGesture: "NONE",
+        gestureFrames: 0,
+        lastFiredGesture: "NONE",
+        fistCooldown: 0,
+        waveGestureCooldown: 0,
+
+        // PeerJS
+        peer: null,
+        conn: null,
+        roomCode: "",
+        peerConnected: false,
+
+        // Loop timing
+        lastFrameTime: 0,
+        gameRafId: null,
+        pointerActive: false,
+      };
+
+      // Audio (Web Audio API)
+      let audioCtx = null;
+      function beep(freq, dur = 0.09, type = "sine", vol = 0.06, slideTo = null) {
+        if (state.muted) return;
+        try {
+          if (!audioCtx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (!AC) return;
+            audioCtx = new AC();
+          }
+          if (audioCtx.state === "suspended") audioCtx.resume();
+          const now = audioCtx.currentTime;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
+          gain.gain.setValueAtTime(vol, now);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + dur);
+        } catch (e) {}
+      }
+
+      const sfx = {
+        star: () => { beep(660, 0.09, "triangle", 0.07, 1080); },
+        hit: () => { beep(170, 0.28, "sawtooth", 0.09, 55); },
+        wave: () => { beep(420, 0.32, "sine", 0.08, 1200); beep(240, 0.35, "triangle", 0.06, 90); },
+        pause: () => { beep(380, 0.08, "sine", 0.05, 290); },
+        resume: () => { beep(380, 0.08, "sine", 0.05, 580); },
+        end: () => {
+          beep(523, 0.14, "triangle", 0.07);
+          setTimeout(() => beep(659, 0.14, "triangle", 0.07), 120);
+          setTimeout(() => beep(784, 0.28, "triangle", 0.08), 240);
+        },
+      };
+
+      // Toast
+      let toastTimer = null;
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2000);
+      }
+
+      function showCard(which) {
+        startCard.style.display = which === "start" ? "block" : "none";
+        phoneCard.style.display = which === "phone" ? "block" : "none";
+        gameOverCard.style.display = which === "gameover" ? "block" : "none";
+        errorCard.style.display = which === "error" ? "block" : "none";
+        overlay.classList.remove("hidden");
+      }
+
+      function hideOverlay() {
+        overlay.classList.add("hidden");
+      }
+
+      // Canvas resize & starfield init
+      let W = 0;
+      let H = 0;
+      function resize() {
+        const rect = stage.getBoundingClientRect();
+        W = Math.max(1, Math.floor(rect.width));
+        H = Math.max(1, Math.floor(rect.height));
+        gameCanvas.width = W;
+        gameCanvas.height = H;
+        state.shipY = H - (state.isMobile ? 96 : 82);
+
+        if (state.bgStars.length === 0) {
+          for (let i = 0; i < 110; i++) {
+            state.bgStars.push({
+              x: Math.random() * W,
+              y: Math.random() * H,
+              r: Math.random() * 1.9 + 0.5,
+              s: Math.random() * 55 + 20,
+              a: Math.random() * 0.65 + 0.25,
+            });
+          }
+        }
+      }
+      window.addEventListener("resize", resize);
+      resize();
+
+      function updateHUD() {
+        scoreVal.textContent = String(state.score);
+        timeVal.textContent = String(Math.ceil(Math.max(0, state.timeLeft)));
+        timerPill.classList.toggle("urgent", state.playing && state.timeLeft <= 10);
+        livesVal.textContent = state.lives > 0 ? "❤️".repeat(state.lives) : "🖤";
+        bestVal.textContent = String(bestScore);
+
+        const readyPct = Math.max(0, Math.min(1, 1 - state.waveCooldown / WAVE_COOLDOWN));
+        waveFill.style.width = `${readyPct * 100}%`;
+        waveFill.classList.toggle("ready", readyPct >= 1);
+        waveText.textContent = readyPct >= 1 ? "🖐️ 能量波就緒" : `⏳ 充能 ${state.waveCooldown.toFixed(1)}s`;
+      }
+
+      // Reset & start a 60s match
+      function startGame() {
+        state.playing = true;
+        state.paused = false;
+        state.gameOver = false;
+        state.score = 0;
+        state.starsCaught = 0;
+        state.lives = MAX_LIVES;
+        state.timeLeft = GAME_DURATION;
+        state.invulnTimer = 0;
+        state.shakeTime = 0;
+        state.waveCooldown = 0;
+        state.starTimer = 0.3;
+        state.meteorTimer = 1.0;
+        state.elapsed = 0;
+        state.stars = [];
+        state.meteors = [];
+        state.particles = [];
+        state.waves = [];
+        state.floatTexts = [];
+        state.shipX = 0.5;
+        state.shipTargetX = 0.5;
+
+        pauseBanner.classList.remove("visible");
+        pauseBtn.style.display = state.mode === "phone" ? "none" : "inline-flex";
+        pauseBtn.textContent = "⏸️ 暫停";
+        waveGauge.classList.toggle("visible", state.mode !== "phone");
+        hideOverlay();
+        updateHUD();
+        sfx.resume();
+      }
+
+      function togglePause(forceState = null) {
+        if (!state.playing || state.gameOver) return;
+        const next = forceState !== null ? forceState : !state.paused;
+        if (next === state.paused) return;
+        state.paused = next;
+        pauseBanner.classList.toggle("visible", state.paused);
+        pauseBtn.textContent = state.paused ? "▶️ 繼續" : "⏸️ 暫停";
+        if (state.paused) sfx.pause();
+        else sfx.resume();
+      }
+
+      function triggerEnergyWave() {
+        if (!state.playing || state.paused || state.gameOver) return;
+        if (state.waveCooldown > 0) {
+          showToast(`能量波充能中（${state.waveCooldown.toFixed(1)} 秒）`);
+          return;
+        }
+        state.waveCooldown = WAVE_COOLDOWN;
+        const sx = state.shipX * W;
+        const sy = state.shipY;
+        const maxR = Math.min(W, H) * 0.52;
+
+        state.waves.push({ x: sx, y: sy, r: 22, maxR, alpha: 1 });
+        sfx.wave();
+
+        // Clear nearby meteors right away or within maxR
+        let cleared = 0;
+        for (let i = state.meteors.length - 1; i >= 0; i--) {
+          const m = state.meteors[i];
+          if (Math.hypot(m.x - sx, m.y - sy) <= maxR) {
+            spawnBurst(m.x, m.y, "#38bdf8", 16);
+            spawnFloat(m.x, m.y, "清除!", "#7dd3fc");
+            state.meteors.splice(i, 1);
+            cleared++;
+          }
+        }
+        state.shakeTime = 0.16;
+        if (cleared > 0) {
+          showToast(`⚡ 能量波清除了 ${cleared} 顆隕石！`);
+        } else {
+          showToast("⚡ 已發射能量波！");
+        }
+        updateHUD();
+      }
+
+      function endGame(reason) {
+        state.playing = false;
+        state.paused = false;
+        state.gameOver = true;
+        pauseBanner.classList.remove("visible");
+        pauseBtn.style.display = "none";
+
+        let isNewBest = false;
+        if (state.score > bestScore) {
+          bestScore = state.score;
+          isNewBest = true;
+          try { localStorage.setItem("gesture_space_best", String(bestScore)); } catch (e) {}
+        }
+
+        endEmoji.textContent = isNewBest ? "🏆" : reason === "lives" ? "💥" : "🚀";
+        endTitle.textContent = reason === "lives" ? "太空船受損！任務結束" : "時間到！任務完成";
+        endSubtitle.textContent = isNewBest
+          ? "🎉 恭喜刷新最高分紀錄！"
+          : `你成功接住了 ${state.starsCaught} 顆星星，再挑戰一次吧！`;
+        endScore.textContent = String(state.score);
+        endStars.textContent = String(state.starsCaught);
+        endBest.textContent = String(bestScore);
+
+        updateHUD();
+        showCard("gameover");
+        sfx.end();
+      }
+
+      function spawnBurst(x, y, color, count = 12) {
+        for (let i = 0; i < count; i++) {
+          const ang = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+          const spd = 70 + Math.random() * 190;
+          state.particles.push({
+            x,
+            y,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd,
+            r: 2.2 + Math.random() * 3.4,
+            color,
+            life: 0.45 + Math.random() * 0.25,
+            maxLife: 0.7,
+          });
+        }
+      }
+
+      function spawnFloat(x, y, text, color) {
+        state.floatTexts.push({ x, y, text, color, life: 0.75, maxLife: 0.75 });
+      }
+
+      // Draw Ship
+      function drawShip(x, y, tilt, invuln) {
+        if (invuln > 0 && Math.floor(invuln * 14) % 2 === 0) return;
+
+        gctx.save();
+        gctx.translate(x, y);
+        gctx.rotate(tilt);
+
+        // Thruster flame
+        const flameH = 18 + Math.random() * 14;
+        const grad = gctx.createLinearGradient(0, 18, 0, 18 + flameH);
+        grad.addColorStop(0, "#fef08a");
+        grad.addColorStop(0.45, "#38bdf8");
+        grad.addColorStop(1, "rgba(56,189,248,0)");
+        gctx.fillStyle = grad;
+        gctx.beginPath();
+        gctx.moveTo(-9, 18);
+        gctx.lineTo(0, 18 + flameH);
+        gctx.lineTo(9, 18);
+        gctx.closePath();
+        gctx.fill();
+
+        // Wings
+        gctx.fillStyle = "#6366f1";
+        gctx.beginPath();
+        gctx.moveTo(-26, 18);
+        gctx.lineTo(-10, -4);
+        gctx.lineTo(-8, 18);
+        gctx.closePath();
+        gctx.fill();
+
+        gctx.beginPath();
+        gctx.moveTo(26, 18);
+        gctx.lineTo(10, -4);
+        gctx.lineTo(8, 18);
+        gctx.closePath();
+        gctx.fill();
+
+        // Body
+        gctx.shadowColor = "#38bdf8";
+        gctx.shadowBlur = 16;
+        gctx.fillStyle = "#f8fafc";
+        gctx.beginPath();
+        gctx.moveTo(0, -30);
+        gctx.quadraticCurveTo(16, -6, 14, 20);
+        gctx.lineTo(-14, 20);
+        gctx.quadraticCurveTo(-16, -6, 0, -30);
+        gctx.closePath();
+        gctx.fill();
+        gctx.shadowBlur = 0;
+
+        // Cockpit
+        gctx.fillStyle = "#38bdf8";
+        gctx.beginPath();
+        gctx.ellipse(0, -6, 6.5, 10, 0, 0, Math.PI * 2);
+        gctx.fill();
+        gctx.fillStyle = "#e0f2fe";
+        gctx.beginPath();
+        gctx.ellipse(-2, -9, 2.2, 4, -0.2, 0, Math.PI * 2);
+        gctx.fill();
+
+        gctx.restore();
+      }
+
+      // Draw 5-point Star
+      function drawStarShape(x, y, r, rot) {
+        gctx.save();
+        gctx.translate(x, y);
+        gctx.rotate(rot);
+        gctx.shadowColor = "#facc15";
+        gctx.shadowBlur = 18;
+        gctx.fillStyle = "#fde047";
+        gctx.beginPath();
+        for (let i = 0; i < 10; i++) {
+          const ang = (Math.PI / 5) * i - Math.PI / 2;
+          const rad = i % 2 === 0 ? r : r * 0.45;
+          const px = Math.cos(ang) * rad;
+          const py = Math.sin(ang) * rad;
+          if (i === 0) gctx.moveTo(px, py);
+          else gctx.lineTo(px, py);
+        }
+        gctx.closePath();
+        gctx.fill();
+        gctx.restore();
+      }
+
+      // Draw Meteor
+      function drawMeteor(m) {
+        gctx.save();
+        gctx.translate(m.x, m.y);
+        gctx.rotate(m.rot);
+        gctx.fillStyle = "#64748b";
+        gctx.strokeStyle = "#fb7185";
+        gctx.lineWidth = 2.2;
+        gctx.shadowColor = "rgba(251, 113, 133, 0.45)";
+        gctx.shadowBlur = 10;
+        gctx.beginPath();
+        m.pts.forEach((p, idx) => {
+          const px = Math.cos(p.a) * m.r * p.d;
+          const py = Math.sin(p.a) * m.r * p.d;
+          if (idx === 0) gctx.moveTo(px, py);
+          else gctx.lineTo(px, py);
+        });
+        gctx.closePath();
+        gctx.fill();
+        gctx.stroke();
+
+        // Crater details
+        gctx.shadowBlur = 0;
+        gctx.fillStyle = "#334155";
+        gctx.beginPath();
+        gctx.arc(-m.r * 0.25, -m.r * 0.15, m.r * 0.2, 0, Math.PI * 2);
+        gctx.arc(m.r * 0.28, m.r * 0.22, m.r * 0.16, 0, Math.PI * 2);
+        gctx.fill();
+        gctx.restore();
+      }
+
+      // Main animation & physics loop
+      function gameTick(now) {
+        const dt = Math.min(0.05, Math.max(0.001, (now - state.lastFrameTime) / 1000));
+        state.lastFrameTime = now;
+
+        // Background starfield always moves
+        const speedMult = state.playing && !state.paused ? 1.7 : 0.6;
+        for (const s of state.bgStars) {
+          s.y += s.s * dt * speedMult;
+          if (s.y > H + 4) {
+            s.y = -4;
+            s.x = Math.random() * W;
+          }
+        }
+
+        if (state.playing && !state.paused) {
+          state.elapsed += dt;
+          state.timeLeft -= dt;
+          if (state.invulnTimer > 0) state.invulnTimer = Math.max(0, state.invulnTimer - dt);
+          if (state.waveCooldown > 0) state.waveCooldown = Math.max(0, state.waveCooldown - dt);
+          if (state.shakeTime > 0) state.shakeTime = Math.max(0, state.shakeTime - dt);
+          if (state.fistCooldown > 0) state.fistCooldown = Math.max(0, state.fistCooldown - dt);
+          if (state.waveGestureCooldown > 0) state.waveGestureCooldown = Math.max(0, state.waveGestureCooldown - dt);
+
+          // Smooth ship movement
+          const prevX = state.shipX;
+          state.shipX += (state.shipTargetX - state.shipX) * Math.min(1, dt * 11);
+          state.shipX = Math.max(0.06, Math.min(0.94, state.shipX));
+          state.shipTilt = Math.max(-0.38, Math.min(0.38, (state.shipX - prevX) * 18));
+
+          // Difficulty ramps gently over 60 seconds
+          const diff = 1 + (state.elapsed / GAME_DURATION) * 0.75;
+
+          // Spawn Stars
+          state.starTimer -= dt;
+          if (state.starTimer <= 0) {
+            state.starTimer = Math.max(0.5, 0.95 - state.elapsed * 0.004);
+            state.stars.push({
+              x: 28 + Math.random() * (W - 56),
+              y: -24,
+              r: 16 + Math.random() * 6,
+              vy: (155 + Math.random() * 75) * diff,
+              rot: Math.random() * Math.PI * 2,
+              vrot: (Math.random() - 0.5) * 4,
+            });
+          }
+
+          // Spawn Meteors
+          state.meteorTimer -= dt;
+          if (state.meteorTimer <= 0) {
+            state.meteorTimer = Math.max(0.52, 1.25 - state.elapsed * 0.01);
+            const r = 18 + Math.random() * 14;
+            const pts = [];
+            for (let i = 0; i < 8; i++) {
+              pts.push({ a: (Math.PI * 2 * i) / 8, d: 0.78 + Math.random() * 0.3 });
+            }
+            state.meteors.push({
+              x: r + Math.random() * (W - r * 2),
+              y: -r - 12,
+              r,
+              vy: (140 + Math.random() * 95) * diff,
+              vx: (Math.random() - 0.5) * 38,
+              rot: Math.random() * Math.PI * 2,
+              vrot: (Math.random() - 0.5) * 3.5,
+              pts,
+            });
+          }
+
+          const sx = state.shipX * W;
+          const sy = state.shipY;
+
+          // Update stars & catch detection
+          for (let i = state.stars.length - 1; i >= 0; i--) {
+            const st = state.stars[i];
+            st.y += st.vy * dt;
+            st.rot += st.vrot * dt;
+
+            if (Math.hypot(st.x - sx, st.y - sy) < st.r + 24) {
+              state.score += 10;
+              state.starsCaught += 1;
+              sfx.star();
+              spawnBurst(st.x, st.y, "#fde047", 10);
+              spawnFloat(st.x, st.y - 10, "+10", "#fef08a");
+              state.stars.splice(i, 1);
+              continue;
+            }
+            if (st.y > H + 40) state.stars.splice(i, 1);
+          }
+
+          // Update meteors & hit detection
+          for (let i = state.meteors.length - 1; i >= 0; i--) {
+            const m = state.meteors[i];
+            m.x += m.vx * dt;
+            m.y += m.vy * dt;
+            m.rot += m.vrot * dt;
+
+            if (state.invulnTimer <= 0 && Math.hypot(m.x - sx, m.y - sy) < m.r + 18) {
+              state.lives -= 1;
+              state.invulnTimer = 1.6;
+              state.shakeTime = 0.28;
+              sfx.hit();
+              spawnBurst(sx, sy, "#fb7185", 20);
+              spawnFloat(sx, sy - 24, "-1 ❤️", "#fda4af");
+              state.meteors.splice(i, 1);
+              if (state.lives <= 0) {
+                endGame("lives");
+                break;
+              }
+              continue;
+            }
+            if (m.y > H + 50 || m.x < -50 || m.x > W + 50) state.meteors.splice(i, 1);
+          }
+
+          // Update waves
+          for (let i = state.waves.length - 1; i >= 0; i--) {
+            const wv = state.waves[i];
+            wv.r += dt * 780;
+            wv.alpha = Math.max(0, 1 - wv.r / wv.maxR);
+            if (wv.r >= wv.maxR) state.waves.splice(i, 1);
+          }
+
+          // Update particles
+          for (let i = state.particles.length - 1; i >= 0; i--) {
+            const p = state.particles[i];
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            p.vx *= 0.96;
+            p.vy *= 0.96;
+            p.life -= dt;
+            if (p.life <= 0) state.particles.splice(i, 1);
+          }
+
+          // Update floating text
+          for (let i = state.floatTexts.length - 1; i >= 0; i--) {
+            const ft = state.floatTexts[i];
+            ft.y -= 48 * dt;
+            ft.life -= dt;
+            if (ft.life <= 0) state.floatTexts.splice(i, 1);
+          }
+
+          if (state.timeLeft <= 0 && state.playing) {
+            state.timeLeft = 0;
+            endGame("time");
+          }
+
+          updateHUD();
+        } else if (state.fistCooldown > 0) {
+          state.fistCooldown = Math.max(0, state.fistCooldown - dt);
+        }
+
+        // Render
+        gctx.save();
+        if (state.shakeTime > 0) {
+          const mag = 7 * (state.shakeTime / 0.28);
+          gctx.translate((Math.random() - 0.5) * mag * 2, (Math.random() - 0.5) * mag * 2);
+        }
+
+        gctx.clearRect(-20, -20, W + 40, H + 40);
+
+        // Background stars
+        for (const s of state.bgStars) {
+          gctx.fillStyle = `rgba(226, 232, 240, ${s.a})`;
+          gctx.beginPath();
+          gctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+          gctx.fill();
+        }
+
+        // Energy waves
+        for (const wv of state.waves) {
+          gctx.save();
+          gctx.beginPath();
+          gctx.arc(wv.x, wv.y, wv.r, 0, Math.PI * 2);
+          gctx.strokeStyle = `rgba(56, 189, 248, ${wv.alpha})`;
+          gctx.lineWidth = 8 * wv.alpha + 2;
+          gctx.shadowColor = "#38bdf8";
+          gctx.shadowBlur = 22;
+          gctx.stroke();
+          gctx.restore();
+        }
+
+        // Game entities
+        for (const st of state.stars) drawStarShape(st.x, st.y, st.r, st.rot);
+        for (const m of state.meteors) drawMeteor(m);
+
+        if (state.mode !== "phone") {
+          drawShip(state.shipX * W, state.shipY, state.shipTilt, state.invulnTimer);
+        }
+
+        // Particles
+        for (const p of state.particles) {
+          gctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+          gctx.fillStyle = p.color;
+          gctx.beginPath();
+          gctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          gctx.fill();
+        }
+        gctx.globalAlpha = 1;
+
+        // Floating text
+        gctx.font = "900 20px 'Noto Sans TC', sans-serif";
+        gctx.textAlign = "center";
+        for (const ft of state.floatTexts) {
+          gctx.globalAlpha = Math.max(0, ft.life / ft.maxLife);
+          gctx.fillStyle = ft.color;
+          gctx.fillText(ft.text, ft.x, ft.y);
+        }
+        gctx.globalAlpha = 1;
+        gctx.restore();
+
+        state.gameRafId = requestAnimationFrame(gameTick);
+      }
+
+      // ---- Hand Gesture Recognition (MediaPipe Hands) ----
+      const HAND_CONNECTIONS = [
+        [0, 1], [1, 2], [2, 3], [3, 4],
+        [0, 5], [5, 6], [6, 7], [7, 8],
+        [5, 9], [9, 10], [10, 11], [11, 12],
+        [9, 13], [13, 14], [14, 15], [15, 16],
+        [13, 17], [17, 18], [18, 19], [19, 20],
+        [0, 17],
+      ];
+
+      function dist(a, b) {
+        return Math.hypot(a.x - b.x, a.y - b.y);
+      }
+
+      function detectGesture(lm) {
+        const wrist = lm[0];
+        const up = (tip, pip) => dist(lm[tip], wrist) > dist(lm[pip], wrist) * 1.12;
+        const iUp = up(8, 6);
+        const mUp = up(12, 10);
+        const rUp = up(16, 14);
+        const pUp = up(20, 18);
+        const tUp = dist(lm[4], lm[17]) > dist(lm[3], lm[17]) * 1.12;
+        const count = (iUp ? 1 : 0) + (mUp ? 1 : 0) + (rUp ? 1 : 0) + (pUp ? 1 : 0);
+
+        if (count === 0) return "FIST";
+        if (count === 4 && tUp) return "OPEN";
+        if (iUp && mUp && rUp && pUp) return "OPEN";
+        return "MOVE";
+      }
+
+      function drawHandOverlay(lm) {
+        const hw = handCanvas.width;
+        const hh = handCanvas.height;
+        hctx.clearRect(0, 0, hw, hh);
+        hctx.strokeStyle = "rgba(56, 189, 248, 0.72)";
+        hctx.lineWidth = 2;
+        for (const [a, b] of HAND_CONNECTIONS) {
+          const x1 = (state.mirrored ? 1 - lm[a].x : lm[a].x) * hw;
+          const y1 = lm[a].y * hh;
+          const x2 = (state.mirrored ? 1 - lm[b].x : lm[b].x) * hw;
+          const y2 = lm[b].y * hh;
+          hctx.beginPath();
+          hctx.moveTo(x1, y1);
+          hctx.lineTo(x2, y2);
+          hctx.stroke();
+        }
+        const px = (state.mirrored ? 1 - lm[9].x : lm[9].x) * hw;
+        const py = lm[9].y * hh;
+        hctx.fillStyle = "#facc15";
+        hctx.beginPath();
+        hctx.arc(px, py, 6, 0, Math.PI * 2);
+        hctx.fill();
+      }
+
+      function onHandResults(results) {
+        handCanvas.width = camPip.clientWidth || 160;
+        handCanvas.height = camPip.clientHeight || 120;
+
+        if (!results.multiHandLandmarks || results.multiHandLandmarks.length === 0) {
+          hctx.clearRect(0, 0, handCanvas.width, handCanvas.height);
+          camBadge.textContent = "👋 請把手放進畫面";
+          state.rawGesture = "NONE";
+          state.gestureFrames = 0;
+          return;
+        }
+
+        const lm = results.multiHandLandmarks[0];
+        drawHandOverlay(lm);
+
+        // Palm center X (landmark 9) mapped to 0..1
+        const rawX = state.mirrored ? 1 - lm[9].x : lm[9].x;
+        // Slight range amplification so edge-to-edge steering feels effortless
+        const mappedX = Math.max(0.05, Math.min(0.95, 0.5 + (rawX - 0.5) * 1.35));
+        state.smoothHandX += (mappedX - state.smoothHandX) * 0.42;
+
+        const g = detectGesture(lm);
+        if (g === state.rawGesture) state.gestureFrames++;
+        else { state.rawGesture = g; state.gestureFrames = 1; }
+
+        if (g === "FIST") camBadge.textContent = "✊ 握拳（暫停／繼續）";
+        else if (g === "OPEN") camBadge.textContent = "🖐️ 張開手掌（能量波）";
+        else camBadge.textContent = "☝️ 操控太空船";
+
+        // Send to computer if Phone Sender mode
+        if (state.mode === "phone") {
+          if (state.conn && state.conn.open) {
+            state.conn.send({ type: "ctrl", x: Number(state.smoothHandX.toFixed(4)) });
+            if (g === "FIST" && state.gestureFrames === 10) {
+              state.conn.send({ type: "fist" });
+            } else if (g === "OPEN" && state.gestureFrames === 6) {
+              state.conn.send({ type: "wave" });
+            }
+          }
+          return;
+        }
+
+        // Local camera steering
+        state.shipTargetX = state.smoothHandX;
+
+        if (g === "FIST" && state.gestureFrames === 10 && state.fistCooldown <= 0) {
+          state.fistCooldown = 1.1;
+          togglePause();
+        } else if (g === "OPEN" && state.gestureFrames === 6 && state.waveGestureCooldown <= 0) {
+          state.waveGestureCooldown = 0.8;
+          if (state.paused) {
+            togglePause(false);
+          } else {
+            triggerEnergyWave();
+          }
+        }
+      }
+
+      function ensureHands() {
+        if (state.handsInstance) return state.handsInstance;
+        if (typeof window.Hands === "undefined") throw new Error("MEDIAPIPE_MISSING");
+        const hands = new window.Hands({
+          locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${file}`,
+        });
+        hands.setOptions({
+          maxNumHands: 1,
+          modelComplexity: state.isMobile || state.mode === "phone" ? 0 : 1,
+          minDetectionConfidence: 0.6,
+          minTrackingConfidence: 0.5,
+        });
+        hands.onResults(onHandResults);
+        state.handsInstance = hands;
+        return hands;
+      }
+
+      async function openStream(facingMode) {
+        const constraints = state.isMobile
+          ? { facingMode: { ideal: facingMode }, width: { ideal: 640 }, height: { ideal: 480 } }
+          : { facingMode: { ideal: facingMode }, width: { ideal: 640 }, height: { ideal: 480 } };
+        try {
+          return await navigator.mediaDevices.getUserMedia({ video: constraints, audio: false });
+        } catch (err) {
+          if (err && (err.name === "OverconstrainedError" || err.name === "ConstraintNotSatisfiedError")) {
+            return await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+          }
+          throw err;
+        }
+      }
+
+      function startCamLoop() {
+        if (state.camRafId) cancelAnimationFrame(state.camRafId);
+        const loop = async () => {
+          if (!state.cameraRunning) return;
+          if (videoEl.readyState >= 2 && !state.sendingFrame && state.handsInstance) {
+            state.sendingFrame = true;
+            try { await state.handsInstance.send({ image: videoEl }); } catch (e) {}
+            finally { state.sendingFrame = false; }
+          }
+          state.camRafId = requestAnimationFrame(loop);
+        };
+        state.camRafId = requestAnimationFrame(loop);
+      }
+
+      function stopCamera() {
+        state.cameraRunning = false;
+        if (state.camRafId) { cancelAnimationFrame(state.camRafId); state.camRafId = null; }
+        if (state.stream) { state.stream.getTracks().forEach((t) => t.stop()); state.stream = null; }
+        videoEl.srcObject = null;
+        camPip.classList.remove("visible", "phone-large");
+        hctx.clearRect(0, 0, handCanvas.width, handCanvas.height);
+      }
+
+      async function startCamera() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          errorTitle.textContent = "無法開啟攝影機";
+          errorDesc.textContent = "請確認使用 HTTPS 網址（例如 GitHub Pages）並在 Chrome 或 Safari 開啟，或先改用滑鼠／觸控試玩！";
+          showCard("error");
+          return false;
+        }
+        try {
+          const stream = await openStream(state.facingMode);
+          state.stream = stream;
+          videoEl.srcObject = stream;
+          videoEl.classList.toggle("unmirrored", !state.mirrored);
+          await videoEl.play();
+          ensureHands();
+          state.cameraRunning = true;
+          camPip.classList.add("visible");
+          camPip.classList.toggle("phone-large", state.mode === "phone");
+          switchCamBtn.style.display = "inline-flex";
+          switchCamBtn.textContent = state.facingMode === "user" ? "🔄 前鏡頭" : "🔄 後鏡頭";
+          startCamLoop();
+          return true;
+        } catch (err) {
+          stopCamera();
+          errorTitle.textContent = "需要攝影機權限";
+          errorDesc.textContent = "請確認瀏覽器已允許攝影機存取（iPhone Safari／Android Chrome），而且是用 GitHub Pages 網址開啟而非預覽視窗。";
+          showCard("error");
+          return false;
+        }
+      }
+
+      async function flipCamera() {
+        state.facingMode = state.facingMode === "user" ? "environment" : "user";
+        state.mirrored = state.facingMode === "user";
+        videoEl.classList.toggle("unmirrored", !state.mirrored);
+        switchCamBtn.textContent = state.facingMode === "user" ? "🔄 前鏡頭" : "🔄 後鏡頭";
+        if (!state.cameraRunning) return;
+        try {
+          if (state.stream) state.stream.getTracks().forEach((t) => t.stop());
+          state.stream = await openStream(state.facingMode);
+          videoEl.srcObject = state.stream;
+          await videoEl.play();
+          showToast(state.facingMode === "user" ? "已切換為前鏡頭" : "已切換為後鏡頭");
+        } catch (e) {
+          showToast("切換鏡頭失敗");
+        }
+      }
+
+      // ---- PeerJS (Phone → Computer Remote Control) ----
+      function closePeer() {
+        state.peerConnected = false;
+        if (state.conn) { try { state.conn.close(); } catch (e) {} state.conn = null; }
+        if (state.peer) { try { state.peer.destroy(); } catch (e) {} state.peer = null; }
+      }
+
+      function makeCode() {
+        const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        let out = "";
+        for (let i = 0; i < 6; i++) out += chars[Math.floor(Math.random() * chars.length)];
+        return out;
+      }
+
+      function startHostMode() {
+        stopCamera();
+        closePeer();
+        state.mode = "host";
+        homeBtn.style.display = "inline-flex";
+        phoneControls.classList.remove("visible");
+        pairStrip.classList.add("visible");
+        waveGauge.classList.add("visible");
+        hideOverlay();
+
+        if (typeof window.Peer === "undefined") {
+          showToast("連線元件載入失敗，請確認網路");
+          return;
+        }
+        const code = makeCode();
+        state.roomCode = code;
+        roomCodeDisplay.textContent = "建立中";
+        pairStatus.textContent = "正在建立房間…";
+
+        const peer = new window.Peer(ROOM_PREFIX + code);
+        state.peer = peer;
+
+        peer.on("open", () => {
+          roomCodeDisplay.textContent = code;
+          pairStatus.textContent = "等待手機輸入 6 碼連線";
+        });
+
+        peer.on("connection", (conn) => {
+          if (state.conn) { try { state.conn.close(); } catch (e) {} }
+          state.conn = conn;
+          conn.on("open", () => {
+            state.peerConnected = true;
+            pairStatus.textContent = "✅ 手機已連線！";
+            showToast("📱 手機已連線！按「開始 60 秒挑戰」出發");
+            startGame();
+          });
+          conn.on("data", (d) => {
+            if (!d || typeof d !== "object") return;
+            if (d.type === "ctrl" && typeof d.x === "number") {
+              state.shipTargetX = Math.max(0.05, Math.min(0.95, d.x));
+            } else if (d.type === "fist") {
+              if (state.fistCooldown <= 0) {
+                state.fistCooldown = 1.0;
+                togglePause();
+              }
+            } else if (d.type === "wave") {
+              if (state.paused) togglePause(false);
+              else triggerEnergyWave();
+            }
+          });
+          conn.on("close", () => {
+            state.peerConnected = false;
+            pairStatus.textContent = "手機已斷線";
+          });
+        });
+
+        peer.on("error", (err) => {
+          if (err && err.type === "unavailable-id") startHostMode();
+          else pairStatus.textContent = "連線異常，請重試";
+        });
+      }
+
+      async function startPhoneSender() {
+        const code = codeInput.value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+        if (code.length < 4) {
+          showToast("請輸入電腦上的 6 碼配對碼！");
+          return;
+        }
+        state.mode = "phone";
+        state.roomCode = code;
+        homeBtn.style.display = "inline-flex";
+        pairStrip.classList.remove("visible");
+        waveGauge.classList.remove("visible");
+        pauseBtn.style.display = "none";
+
+        const ok = await startCamera();
+        if (!ok) return;
+        hideOverlay();
+        phoneControls.classList.add("visible");
+        camBadge.textContent = "🔄 連線電腦 " + code + " 中…";
+
+        closePeer();
+        const peer = new window.Peer();
+        state.peer = peer;
+        peer.on("open", () => {
+          const conn = peer.connect(ROOM_PREFIX + code, { reliable: false });
+          state.conn = conn;
+          conn.on("open", () => {
+            state.peerConnected = true;
+            camBadge.textContent = "✅ 已連線電腦 " + code;
+            showToast("連線成功！左右移動手掌操控太空船");
+          });
+          conn.on("close", () => {
+            state.peerConnected = false;
+            camBadge.textContent = "⚠️ 與電腦斷線";
+          });
+        });
+        peer.on("error", () => {
+          showToast("找不到配對碼，請確認電腦已開「電腦顯示」模式");
+        });
+      }
+
+      function goHome() {
+        stopCamera();
+        closePeer();
+        state.mode = "none";
+        state.playing = false;
+        state.paused = false;
+        state.gameOver = false;
+        pairStrip.classList.remove("visible");
+        phoneControls.classList.remove("visible");
+        waveGauge.classList.remove("visible");
+        pauseBanner.classList.remove("visible");
+        pauseBtn.style.display = "none";
+        switchCamBtn.style.display = "none";
+        homeBtn.style.display = "none";
+        showCard("start");
+      }
+
+      // Pointer & Keyboard fallback controls
+      function handlePointer(e) {
+        if (!state.playing || state.paused || state.mode === "phone") return;
+        const rect = stage.getBoundingClientRect();
+        state.shipTargetX = Math.max(0.05, Math.min(0.95, (e.clientX - rect.left) / Math.max(1, rect.width)));
+      }
+      stage.addEventListener("pointerdown", (e) => {
+        if (e.target.closest("button, input, .card")) return;
+        state.pointerActive = true;
+        handlePointer(e);
+      });
+      stage.addEventListener("pointermove", (e) => {
+        if (state.mode === "solo-touch" || state.pointerActive) handlePointer(e);
+      });
+      window.addEventListener("pointerup", () => { state.pointerActive = false; });
+
+      window.addEventListener("keydown", (e) => {
+        if (e.code === "Space" && state.playing) {
+          e.preventDefault();
+          triggerEnergyWave();
+        } else if (e.key.toLowerCase() === "p" && state.playing) {
+          togglePause();
+        } else if (e.key === "ArrowLeft" && state.playing) {
+          state.shipTargetX = Math.max(0.06, state.shipTargetX - 0.08);
+        } else if (e.key === "ArrowRight" && state.playing) {
+          state.shipTargetX = Math.min(0.94, state.shipTargetX + 0.08);
+        }
+      });
+
+      // UI listeners
+      soloCamBtn.addEventListener("click", async () => {
+        stopCamera();
+        closePeer();
+        state.mode = "solo-cam";
+        homeBtn.style.display = "inline-flex";
+        pairStrip.classList.remove("visible");
+        phoneControls.classList.remove("visible");
+        const ok = await startCamera();
+        if (ok) startGame();
+      });
+
+      soloTouchBtn.addEventListener("click", () => {
+        stopCamera();
+        closePeer();
+        state.mode = "solo-touch";
+        homeBtn.style.display = "inline-flex";
+        switchCamBtn.style.display = "none";
+        pairStrip.classList.remove("visible");
+        phoneControls.classList.remove("visible");
+        startGame();
+      });
+
+      hostModeBtn.addEventListener("click", startHostMode);
+      hostStartBtn.addEventListener("click", startGame);
+      phoneModeBtn.addEventListener("click", () => showCard("phone"));
+      phoneConnectBtn.addEventListener("click", startPhoneSender);
+      codeInput.addEventListener("keydown", (e) => { if (e.key === "Enter") startPhoneSender(); });
+      phoneBackBtn.addEventListener("click", () => showCard("start"));
+
+      phoneWaveBtn.addEventListener("click", () => {
+        if (state.conn && state.conn.open) state.conn.send({ type: "wave" });
+        showToast("已發射能量波！");
+      });
+      phonePauseBtn.addEventListener("click", () => {
+        if (state.conn && state.conn.open) state.conn.send({ type: "fist" });
+      });
+      phoneFlipBtn.addEventListener("click", flipCamera);
+
+      copyCodeBtn.addEventListener("click", () => {
+        if (!state.roomCode) return;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(state.roomCode).then(() => showToast("已複製配對碼：" + state.roomCode)).catch(() => showToast("配對碼：" + state.roomCode));
+        } else {
+          showToast("配對碼：" + state.roomCode);
+        }
+      });
+
+      pauseBtn.addEventListener("click", () => togglePause());
+      resumeBtn.addEventListener("click", () => togglePause(false));
+      switchCamBtn.addEventListener("click", flipCamera);
+      homeBtn.addEventListener("click", goHome);
+
+      playAgainBtn.addEventListener("click", startGame);
+      endHomeBtn.addEventListener("click", goHome);
+
+      errorRetryBtn.addEventListener("click", () => {
+        if (state.mode === "phone") showCard("phone");
+        else if (state.mode === "solo-cam") soloCamBtn.click();
+        else goHome();
+      });
+      errorTouchBtn.addEventListener("click", () => soloTouchBtn.click());
+      errorBackBtn.addEventListener("click", goHome);
+
+      muteBtn.addEventListener("click", () => {
+        state.muted = !state.muted;
+        muteBtn.textContent = state.muted ? "🔇 靜音" : "🔊 音效";
+        muteBtn.classList.toggle("on", !state.muted);
+      });
+
+      // Start render loop immediately so starfield animates behind title
+      state.lastFrameTime = performance.now();
+      state.gameRafId = requestAnimationFrame(gameTick);
+    })();
+  </script>
+</body>
+</html>
